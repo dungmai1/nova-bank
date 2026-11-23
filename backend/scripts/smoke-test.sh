@@ -115,6 +115,14 @@ check "page 2 does not repeat page 1" "true" "$(jq -n \
 check "invalid limit" 400 "$(curl -s -o /dev/null -w '%{http_code}' \
   "${GATEWAY}/api/v1/transactions?limit=0" -H "Authorization: Bearer ${SENDER_TOKEN}")"
 
+DEPOSIT_ID="$(printf '%s' "$TX_ALL" | jq -r '[.items[] | select(.type=="DEPOSIT")][0].id')"
+check "deposit detail" 200 "$(curl -s -o /dev/null -w '%{http_code}' \
+  "${GATEWAY}/api/v1/transactions/${DEPOSIT_ID}" -H "Authorization: Bearer ${SENDER_TOKEN}")"
+check "other user cannot read the entry" 404 "$(curl -s -o /dev/null -w '%{http_code}' \
+  "${GATEWAY}/api/v1/transactions/${DEPOSIT_ID}" -H "Authorization: Bearer ${RECIPIENT_TOKEN}")"
+check "unknown entry" 404 "$(curl -s -o /dev/null -w '%{http_code}' \
+  "${GATEWAY}/api/v1/transactions/99999999" -H "Authorization: Bearer ${SENDER_TOKEN}")"
+
 BALANCE_AFTER_FIRST="$(curl -s "${GATEWAY}/api/v1/wallets" -H "Authorization: Bearer ${SENDER_TOKEN}" | jq -r '.totalBalance')"
 
 echo "==> Idempotent replay of ${KEY}"
