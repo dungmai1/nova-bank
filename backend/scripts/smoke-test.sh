@@ -123,6 +123,11 @@ check "other user cannot read the entry" 404 "$(curl -s -o /dev/null -w '%{http_
 check "unknown entry" 404 "$(curl -s -o /dev/null -w '%{http_code}' \
   "${GATEWAY}/api/v1/transactions/99999999" -H "Authorization: Bearer ${SENDER_TOKEN}")"
 
+SPENDING_INCOME="$(curl -s "${GATEWAY}/api/v1/dashboard/spending?range=7d" \
+  -H "Authorization: Bearer ${SENDER_TOKEN}" | jq '[.points[].income] | add')"
+check "spending counts the deposit as income" "true" \
+  "$(jq -n --argjson v "${SPENDING_INCOME}" '$v >= 100000000')"
+
 BALANCE_AFTER_FIRST="$(curl -s "${GATEWAY}/api/v1/wallets" -H "Authorization: Bearer ${SENDER_TOKEN}" | jq -r '.totalBalance')"
 
 echo "==> Idempotent replay of ${KEY}"

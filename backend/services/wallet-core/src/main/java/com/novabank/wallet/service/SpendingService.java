@@ -41,14 +41,15 @@ public class SpendingService {
         LocalDateTime start = resolved.start();
         String bucket = resolved.bucket();
 
+        // The ledger is the source of truth: deposits and opening balances count as income.
         String sql = """
-                select date_trunc(cast(? as text), t.completed_at at time zone cast(? as text)) as bucket,
-                       coalesce(sum(case when t.recipient_user_id = ? then t.amount else 0 end), 0) as income,
-                       coalesce(sum(case when t.sender_user_id = ? then t.amount else 0 end), 0) as expense
-                from transfers t
-                where t.status = 'COMPLETED'
-                  and (t.sender_user_id = ? or t.recipient_user_id = ?)
-                  and t.completed_at >= ?
+                select date_trunc(cast(? as text), l.created_at at time zone cast(? as text)) as bucket,
+                       coalesce(sum(case when l.direction = 'CREDIT' then l.amount else 0 end), 0) as income,
+                       coalesce(sum(case when l.direction = 'DEBIT' then l.amount else 0 end), 0) as expense
+                from ledger_entries l
+                join wallets w on w.id = l.wallet_id
+                where w.user_id = ?
+                  and l.created_at >= ?
                 group by 1
                 order by 1
                 """;
@@ -61,7 +62,7 @@ public class SpendingService {
                     resolved.label(key),
                     rs.getBigDecimal("income"),
                     rs.getBigDecimal("expense")));
-        }, bucket, ZONE.getId(), userId, userId, userId, userId, java.sql.Timestamp.from(start.atZone(ZONE).toInstant()));
+        }, bucket, ZONE.getId(), userId, java.sql.Timestamp.from(start.atZone(ZONE).toInstant()));
 
         List<SpendingPoint> points = new ArrayList<>();
         LocalDateTime cursor = start;
