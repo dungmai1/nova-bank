@@ -25,6 +25,7 @@ import com.novabank.wallet.config.WalletProperties;
 import com.novabank.wallet.domain.Transfer;
 import com.novabank.wallet.domain.Wallet;
 import com.novabank.wallet.error.ApiException;
+import com.novabank.wallet.repository.LedgerEntryRepository;
 import com.novabank.wallet.repository.TransferRepository;
 import com.novabank.wallet.web.dto.TransferDtos.Counterparty;
 import com.novabank.wallet.web.dto.TransferDtos.TransferRequest;
@@ -44,17 +45,19 @@ public class TransferService {
     private final IdentityClient identity;
     private final FraudClient fraud;
     private final TransferRepository transfers;
+    private final LedgerEntryRepository ledgerEntries;
     private final WalletProperties properties;
 
     public TransferService(WalletService walletService, TransferExecutor executor, IdempotencyStore idempotency,
                            IdentityClient identity, FraudClient fraud, TransferRepository transfers,
-                           WalletProperties properties) {
+                           LedgerEntryRepository ledgerEntries, WalletProperties properties) {
         this.walletService = walletService;
         this.executor = executor;
         this.idempotency = idempotency;
         this.identity = identity;
         this.fraud = fraud;
         this.transfers = transfers;
+        this.ledgerEntries = ledgerEntries;
         this.properties = properties;
     }
 
@@ -139,7 +142,7 @@ public class TransferService {
 
             Wallet recipientWallet = walletService.ensurePaymentWallet(recipient.userId());
 
-            Transfer transfer = executor.execute(new TransferExecutor.Command(
+            TransferExecutor.Result result = executor.execute(new TransferExecutor.Command(
                     userId,
                     senderName,
                     senderPhone,
@@ -157,7 +160,8 @@ public class TransferService {
                     decision,
                     evaluation == null ? null : evaluation.evaluationId()));
 
-            return new TransferOutcome(toResponse(transfer, userId), false);
+            return new TransferOutcome(
+                    toResponse(result.transfer(), userId, result.transactionId()), false);
         } catch (ApiException ex) {
             idempotency.fail(userId, idempotencyKey, ex.getStatus().value(), ex.getCode(),
                     ex.getMessage(), ex.isRetryable());
@@ -198,13 +202,22 @@ public class TransferService {
     public TransferOutcome get(UUID userId, UUID transferId) {
         Transfer transfer = transfers.findVisibleToUser(transferId, userId)
                 .orElseThrow(() -> ApiException.notFound("transfer_not_found", "Transfer not found"));
-        return new TransferOutcome(toResponse(transfer, userId), false);
+        UUID walletId = transfer.getSenderUserId().equals(userId)
+                ? transfer.getSenderWalletId()
+                : transfer.getRecipientWalletId();
+        return new TransferOutcome(toResponse(transfer, userId, transactionId(transfer.getId(), walletId)), false);
+    }
+
+    private Long transactionId(UUID transferId, UUID walletId) {
+        return ledgerEntries.findByTransferIdAndWalletId(transferId, walletId)
+                .map(entry -> entry.getId())
+                .orElse(null);
     }
 
     public List<TransferResponse> recent(UUID userId, int limit) {
         int bounded = Math.max(1, Math.min(limit, 100));
         return transfers.findRecentForUser(userId, PageRequest.of(0, bounded)).stream()
-                .map(transfer -> toResponse(transfer, userId))
+                .map(transfer -> toResponse(transfer, userId, null))
                 .toList();
     }
 
@@ -212,7 +225,8 @@ public class TransferService {
         Transfer transfer = transfers.findById(row.transferId())
                 .orElseThrow(() -> ApiException.internal("transfer_missing",
                         "Idempotent transfer record is missing"));
-        return new TransferOutcome(toResponse(transfer, userId), true);
+        return new TransferOutcome(
+                toResponse(transfer, userId, transactionId(transfer.getId(), transfer.getSenderWalletId())), true);
     }
 
     private ApiException replayFailure(IdempotencyStore.Row row) {
@@ -227,7 +241,7 @@ public class TransferService {
                 null);
     }
 
-    public static TransferResponse toResponse(Transfer transfer, UUID viewerId) {
+    public static TransferResponse toResponse(Transfer transfer, UUID viewerId, Long transactionId) {
         boolean outgoing = transfer.getSenderUserId().equals(viewerId);
         Counterparty counterparty = outgoing
                 ? new Counterparty(transfer.getRecipientUserId(), transfer.getRecipientName(),
@@ -245,7 +259,8 @@ public class TransferService {
                 transfer.isFlagged(),
                 transfer.getNote(),
                 transfer.getCreatedAt(),
-                transfer.getCompletedAt());
+                transfer.getCompletedAt(),
+                transactionId);
     }
 
     private void validate(TransferRequest request, String currency) {

@@ -59,7 +59,7 @@ public class TransferExecutor {
     }
 
     @Transactional
-    public Transfer execute(Command command) {
+    public Result execute(Command command) {
         List<UUID> ids = List.of(command.senderWalletId(), command.recipientWalletId())
                 .stream().sorted().toList();
         Map<UUID, Wallet> locked = new LinkedHashMap<>();
@@ -110,7 +110,7 @@ public class TransferExecutor {
                 now);
         transfers.save(transfer);
 
-        ledgerEntries.saveAll(List.of(
+        List<LedgerEntry> entries = ledgerEntries.saveAll(List.of(
                 new LedgerEntry(transferId, sender.getId(), Direction.DEBIT, command.amount(),
                         sender.getBalance(), "Chuyển tiền đến " + command.recipientName(), now),
                 new LedgerEntry(transferId, recipient.getId(), Direction.CREDIT, command.amount(),
@@ -126,7 +126,7 @@ public class TransferExecutor {
                 now));
 
         idempotency.complete(command.senderUserId(), command.idempotencyKey(), transferId, 201);
-        return transfer;
+        return new Result(transfer, entries.get(0).getId());
     }
 
     private String payload(UUID eventId, Transfer transfer) {
@@ -154,6 +154,10 @@ public class TransferExecutor {
 
     private static String randomSuffix() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
+    }
+
+    /** The transfer plus the sender's ledger entry id, used to deep-link the receipt. */
+    public record Result(Transfer transfer, long transactionId) {
     }
 
     public record Command(

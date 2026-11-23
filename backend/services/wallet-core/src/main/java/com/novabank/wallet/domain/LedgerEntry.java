@@ -47,6 +47,10 @@ public class LedgerEntry {
     protected LedgerEntry() {
     }
 
+    public Long getId() {
+        return id;
+    }
+
     public LedgerEntry(UUID transferId, UUID walletId, Direction direction, BigDecimal amount,
                        BigDecimal balanceAfter, String description, Instant createdAt) {
         this.transferId = transferId;

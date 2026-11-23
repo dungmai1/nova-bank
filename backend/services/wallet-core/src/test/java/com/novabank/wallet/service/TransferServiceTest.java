@@ -35,6 +35,7 @@ import com.novabank.wallet.domain.TransferStatus;
 import com.novabank.wallet.domain.Wallet;
 import com.novabank.wallet.domain.WalletType;
 import com.novabank.wallet.error.ApiException;
+import com.novabank.wallet.repository.LedgerEntryRepository;
 import com.novabank.wallet.repository.TransferRepository;
 import com.novabank.wallet.web.dto.TransferDtos.TransferRequest;
 
@@ -57,6 +58,8 @@ class TransferServiceTest {
     FraudClient fraud;
     @Mock
     TransferRepository transfers;
+    @Mock
+    LedgerEntryRepository ledgerEntries;
 
     TransferService service;
     WalletProperties properties;
@@ -70,7 +73,7 @@ class TransferServiceTest {
                 "VND", new BigDecimal("50000000"), new BigDecimal("500000000"), false, false,
                 "wallet.transfer-completed.v1");
         service = new TransferService(walletService, executor, idempotency, identity, fraud, transfers,
-                properties);
+                ledgerEntries, properties);
         senderWallet = new Wallet(UUID.randomUUID(), SENDER, "VND", WalletType.PAYMENT,
                 "Tài khoản thanh toán", new BigDecimal("100000000"), Instant.now().minus(400, ChronoUnit.DAYS));
         recipientWallet = new Wallet(UUID.randomUUID(), RECIPIENT, "VND", WalletType.PAYMENT,
@@ -91,13 +94,14 @@ class TransferServiceTest {
         when(transfers.existsCompletedBetween(SENDER, RECIPIENT)).thenReturn(true);
         when(fraud.evaluate(any())).thenReturn(pass());
         Transfer transfer = transfer();
-        when(executor.execute(any())).thenReturn(transfer);
+        when(executor.execute(any())).thenReturn(new TransferExecutor.Result(transfer, 77L));
 
         var outcome = service.initiate(SENDER, "Nguyễn Văn Nam", "0901000001", "GOLD", KEY, request);
 
         assertThat(outcome.replay()).isFalse();
         assertThat(outcome.response().id()).isEqualTo(transfer.getId());
         assertThat(outcome.response().direction()).isEqualTo("OUTGOING");
+        assertThat(outcome.response().transactionId()).isEqualTo(77L);
         verify(executor).execute(any());
     }
 
@@ -108,6 +112,8 @@ class TransferServiceTest {
                 .thenReturn(new IdempotencyStore.Reservation(false,
                         row(SENDER, KEY, hash(request), "COMPLETED", transfer.getId(), 201, null, null, false)));
         when(transfers.findById(transfer.getId())).thenReturn(Optional.of(transfer));
+        when(ledgerEntries.findByTransferIdAndWalletId(transfer.getId(), transfer.getSenderWalletId()))
+                .thenReturn(Optional.empty());
 
         var outcome = service.initiate(SENDER, "Nguyễn Văn Nam", "0901000001", "GOLD", KEY, request);
 

@@ -72,7 +72,7 @@ public class WalletService {
                 Direction.CREDIT,
                 amount,
                 lockedWallet.getBalance(),
-                note == null || note.isBlank() ? "Internal credit" : note,
+                note == null || note.isBlank() ? "Nạp tiền vào tài khoản" : note,
                 Instant.now()));
         return lockedWallet;
     }

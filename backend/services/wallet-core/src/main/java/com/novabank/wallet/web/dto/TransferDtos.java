@@ -44,7 +44,8 @@ public final class TransferDtos {
             boolean flagged,
             String note,
             Instant createdAt,
-            Instant completedAt
+            Instant completedAt,
+            Long transactionId
     ) {
     }
 
