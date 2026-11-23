@@ -12,4 +12,17 @@ __v0_jsx-dev-runtime.ts
 # Common ignores
 node_modules
 .next/
+.hallmark/
 .DS_Store
+# Backend
+backend/**/target/
+backend/.run/
+backend/*.log
+.idea/
+*.iml
+
+# TypeScript incremental
+*.tsbuildinfo
+
+# Superpowers SDD scratch
+.superpowers/

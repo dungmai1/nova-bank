@@ -1,0 +1,295 @@
+package com.novabank.wallet.service;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import com.novabank.wallet.client.FraudClient;
+import com.novabank.wallet.client.FraudClient.EvaluationRequest;
+import com.novabank.wallet.client.FraudClient.FraudEvaluation;
+import com.novabank.wallet.client.IdentityClient;
+import com.novabank.wallet.client.IdentityClient.IdentityUser;
+import com.novabank.wallet.config.WalletProperties;
+import com.novabank.wallet.domain.Transfer;
+import com.novabank.wallet.domain.Wallet;
+import com.novabank.wallet.error.ApiException;
+import com.novabank.wallet.repository.TransferRepository;
+import com.novabank.wallet.web.dto.TransferDtos.Counterparty;
+import com.novabank.wallet.web.dto.TransferDtos.TransferRequest;
+import com.novabank.wallet.web.dto.TransferDtos.TransferResponse;
+
+/**
+ * Orchestrates the transfer saga in the same order as the architecture sequence diagram:
+ * reserve idempotency key → Identity (recipient) → Fraud (decision) → optional high-value
+ * re-check → Wallet Core transaction (lock, ledger, outbox) → 201.
+ */
+@Service
+public class TransferService {
+
+    private final WalletService walletService;
+    private final TransferExecutor executor;
+    private final IdempotencyStore idempotency;
+    private final IdentityClient identity;
+    private final FraudClient fraud;
+    private final TransferRepository transfers;
+    private final WalletProperties properties;
+
+    public TransferService(WalletService walletService, TransferExecutor executor, IdempotencyStore idempotency,
+                           IdentityClient identity, FraudClient fraud, TransferRepository transfers,
+                           WalletProperties properties) {
+        this.walletService = walletService;
+        this.executor = executor;
+        this.idempotency = idempotency;
+        this.identity = identity;
+        this.fraud = fraud;
+        this.transfers = transfers;
+        this.properties = properties;
+    }
+
+    public TransferOutcome initiate(UUID userId, String senderName, String senderPhone, String senderTier,
+                                    String idempotencyKey, TransferRequest request) {
+        String currency = request.currency() == null ? properties.currency() : request.currency().toUpperCase(Locale.ROOT);
+        String recipientPhone = normalizePhone(request.recipientPhone());
+        validate(request, currency);
+
+        String requestHash = hashRequest(recipientPhone, request.amount(), currency, request.note());
+        IdempotencyStore.Reservation reservation = idempotency.reserve(userId, idempotencyKey, requestHash);
+        IdempotencyStore.Row row = reservation.row();
+
+        if (!reservation.inserted()) {
+            if (!row.requestHash().equals(requestHash)) {
+                throw ApiException.conflict("idempotency_key_reused",
+                        "Idempotency-Key was already used with a different payload");
+            }
+            if ("COMPLETED".equals(row.state())) {
+                return replayCompleted(userId, row);
+            }
+            if ("RESERVED".equals(row.state())) {
+                throw ApiException.conflict("request_in_progress",
+                        "A request with this Idempotency-Key is still being processed");
+            }
+            if ("FAILED".equals(row.state())) {
+                boolean expired = Duration.between(row.updatedAt(), Instant.now()).toSeconds() >= 30;
+                if (!(row.retryable() && expired && idempotency.reopen(userId, idempotencyKey))) {
+                    throw replayFailure(row);
+                }
+            }
+        }
+
+        try {
+            IdentityUser recipient = identity.byPhone(recipientPhone);
+            if (!"ACTIVE".equalsIgnoreCase(recipient.status())) {
+                throw ApiException.unprocessable("recipient_inactive", "Recipient account is not active");
+            }
+            if (recipient.userId().equals(userId)) {
+                throw ApiException.unprocessable("self_transfer", "Cannot transfer to your own account");
+            }
+
+            Wallet senderWallet = walletService.ensurePaymentWallet(userId);
+            Instant now = Instant.now();
+            long accountAgeDays = Math.max(0,
+                    ChronoUnit.DAYS.between(senderWallet.getCreatedAt(), now));
+            int recentTransfers = (int) transfers.countBySenderUserIdAndCreatedAtAfter(
+                    userId, now.minus(10, ChronoUnit.MINUTES));
+            int distinctRecipients = (int) transfers.countDistinctRecipientsAfter(
+                    userId, now.minus(24, ChronoUnit.HOURS));
+            boolean newRecipient = !transfers.existsCompletedBetween(userId, recipient.userId());
+            boolean highValue = request.amount().compareTo(properties.highValueThreshold()) >= 0;
+
+            if (highValue) {
+                // Optional branch in the diagram: re-read live status right before moving money.
+                IdentityUser fresh = identity.byId(recipient.userId());
+                if (!"ACTIVE".equalsIgnoreCase(fresh.status())) {
+                    throw ApiException.unprocessable("recipient_inactive", "Recipient account is no longer active");
+                }
+            }
+
+            FraudEvaluation evaluation = evaluateFraud(userId, senderPhone, senderTier, recipient, request,
+                    currency, recentTransfers, distinctRecipients, accountAgeDays, newRecipient);
+            boolean flagged;
+            String decision;
+            if (evaluation == null) {
+                // Only reachable when nova.wallet.fraud-fail-open=true
+                decision = "UNAVAILABLE";
+                flagged = true;
+            } else {
+                decision = evaluation.decision();
+                if ("BLOCK".equals(decision)) {
+                    throw ApiException.forbidden("fraud_blocked",
+                            "Transfer was blocked by fraud controls", reasonCodes(evaluation));
+                }
+                if (!"PASS".equals(decision) && !"FLAG".equals(decision)) {
+                    throw ApiException.unavailable("fraud_unavailable",
+                            "Fraud service returned an unknown decision");
+                }
+                flagged = "FLAG".equals(decision);
+            }
+
+            Wallet recipientWallet = walletService.ensurePaymentWallet(recipient.userId());
+
+            Transfer transfer = executor.execute(new TransferExecutor.Command(
+                    userId,
+                    senderName,
+                    senderPhone,
+                    senderWallet.getId(),
+                    recipient.userId(),
+                    recipient.fullName(),
+                    recipient.phone(),
+                    recipientWallet.getId(),
+                    request.amount(),
+                    currency,
+                    request.note(),
+                    idempotencyKey,
+                    requestHash,
+                    flagged,
+                    decision,
+                    evaluation == null ? null : evaluation.evaluationId()));
+
+            return new TransferOutcome(toResponse(transfer, userId), false);
+        } catch (ApiException ex) {
+            idempotency.fail(userId, idempotencyKey, ex.getStatus().value(), ex.getCode(),
+                    ex.getMessage(), ex.isRetryable());
+            throw ex;
+        } catch (RuntimeException ex) {
+            idempotency.fail(userId, idempotencyKey, 500, "internal_error",
+                    "Unexpected error while processing transfer", true);
+            throw ex;
+        }
+    }
+
+    private FraudEvaluation evaluateFraud(UUID userId, String senderPhone, String senderTier,
+                                          IdentityUser recipient, TransferRequest request, String currency,
+                                          int recentTransfers, int distinctRecipients, long accountAgeDays,
+                                          boolean newRecipient) {
+        try {
+            return fraud.evaluate(new EvaluationRequest(
+                    userId,
+                    normalizePhone(senderPhone),
+                    recipient.userId(),
+                    recipient.phone(),
+                    recipient.status(),
+                    request.amount(),
+                    currency,
+                    senderTier,
+                    recentTransfers,
+                    distinctRecipients,
+                    accountAgeDays,
+                    newRecipient));
+        } catch (ApiException ex) {
+            if (ex.isRetryable() && properties.fraudFailOpen()) {
+                return null;
+            }
+            throw ex;
+        }
+    }
+
+    public TransferOutcome get(UUID userId, UUID transferId) {
+        Transfer transfer = transfers.findVisibleToUser(transferId, userId)
+                .orElseThrow(() -> ApiException.notFound("transfer_not_found", "Transfer not found"));
+        return new TransferOutcome(toResponse(transfer, userId), false);
+    }
+
+    public List<TransferResponse> recent(UUID userId, int limit) {
+        int bounded = Math.max(1, Math.min(limit, 100));
+        return transfers.findRecentForUser(userId, PageRequest.of(0, bounded)).stream()
+                .map(transfer -> toResponse(transfer, userId))
+                .toList();
+    }
+
+    private TransferOutcome replayCompleted(UUID userId, IdempotencyStore.Row row) {
+        Transfer transfer = transfers.findById(row.transferId())
+                .orElseThrow(() -> ApiException.internal("transfer_missing",
+                        "Idempotent transfer record is missing"));
+        return new TransferOutcome(toResponse(transfer, userId), true);
+    }
+
+    private ApiException replayFailure(IdempotencyStore.Row row) {
+        HttpStatus status = row.responseStatus() == null
+                ? HttpStatus.BAD_REQUEST
+                : HttpStatus.valueOf(row.responseStatus());
+        return new ApiException(
+                status,
+                row.failureCode() == null ? "request_failed" : row.failureCode(),
+                row.failureDetail() == null ? "The original request failed" : row.failureDetail(),
+                row.retryable(),
+                null);
+    }
+
+    public static TransferResponse toResponse(Transfer transfer, UUID viewerId) {
+        boolean outgoing = transfer.getSenderUserId().equals(viewerId);
+        Counterparty counterparty = outgoing
+                ? new Counterparty(transfer.getRecipientUserId(), transfer.getRecipientName(),
+                        transfer.getRecipientPhone())
+                : new Counterparty(transfer.getSenderUserId(), transfer.getSenderName(),
+                        transfer.getSenderPhone());
+        return new TransferResponse(
+                transfer.getId(),
+                transfer.getReference(),
+                outgoing ? "OUTGOING" : "INCOMING",
+                counterparty,
+                transfer.getAmount(),
+                transfer.getCurrency(),
+                transfer.getStatus().name(),
+                transfer.isFlagged(),
+                transfer.getNote(),
+                transfer.getCreatedAt(),
+                transfer.getCompletedAt());
+    }
+
+    private void validate(TransferRequest request, String currency) {
+        BigDecimal amount = request.amount();
+        if (amount == null || amount.signum() <= 0) {
+            throw ApiException.badRequest("invalid_amount", "Amount must be greater than zero");
+        }
+        if (amount.stripTrailingZeros().scale() > 2) {
+            throw ApiException.badRequest("invalid_amount_scale", "Amount supports at most 2 decimals");
+        }
+        if (amount.compareTo(properties.maxTransferAmount()) > 0) {
+            throw ApiException.badRequest("amount_above_limit",
+                    "Amount exceeds the per-transfer limit of " + properties.maxTransferAmount());
+        }
+        if (!currency.equals(properties.currency())) {
+            throw ApiException.badRequest("unsupported_currency",
+                    "Only " + properties.currency() + " is supported");
+        }
+    }
+
+    private static String hashRequest(String phone, BigDecimal amount, String currency, String note) {
+        String canonical = phone + "|" + amount.stripTrailingZeros().toPlainString() + "|"
+                + currency + "|" + (note == null ? "" : note.trim());
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String normalizePhone(String phone) {
+        String normalized = phone == null ? "" : phone.replaceAll("[\\s.-]", "");
+        if (normalized.startsWith("+84")) {
+            return "0" + normalized.substring(3);
+        }
+        return normalized;
+    }
+
+    private static List<String> reasonCodes(FraudEvaluation evaluation) {
+        return evaluation.reasons() == null ? List.of()
+                : evaluation.reasons().stream().map(FraudClient.Reason::code).toList();
+    }
+
+    public record TransferOutcome(TransferResponse response, boolean replay) {
+    }
+}
