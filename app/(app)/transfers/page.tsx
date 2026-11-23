@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { AlertCircle, ArrowRight, CheckCircle, Loader2, Send, ShieldCheck } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
 import { useSession } from '@/components/app/session'
-import { api, clearSession, type Transfer, type Wallet } from '@/lib/api'
+import { api, clearSession, type TransactionItem, type Transfer, type Wallet } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
 import { formatVnd, maskAccountId } from '@/lib/format'
 
@@ -40,7 +40,7 @@ export default function TransferPage() {
   const router = useRouter()
   const { showBalance } = useSession()
   const [wallets, setWallets] = useState<Wallet[] | undefined>()
-  const [recent, setRecent] = useState<Transfer[]>([])
+  const [recent, setRecent] = useState<TransactionItem[]>([])
   const [fromWalletId, setFromWalletId] = useState('')
   const [recipientPhone, setRecipientPhone] = useState('')
   const [recipientName, setRecipientName] = useState('')
@@ -56,7 +56,7 @@ export default function TransferPage() {
     setLoading(true)
     setError(null)
     try {
-      const [walletData, transferData] = await Promise.all([api.wallets(), api.transfers(20)])
+      const [walletData, transferData] = await Promise.all([api.wallets(), api.transactions({ limit: 20 })])
       setWallets(walletData.items)
       setRecent(transferData.items)
       const payment = walletData.items.find((wallet) => wallet.type === 'PAYMENT')

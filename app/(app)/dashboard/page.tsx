@@ -1,91 +1,233 @@
 'use client'
 
-import { useState } from 'react'
-import { Bell, Settings, LogOut, User, MoreVertical, Eye, EyeOff, TrendingUp, TrendingDown } from 'lucide-react'
-import DashboardHeader from '@/components/dashboard/header'
-import DashboardSidebar from '@/components/dashboard/sidebar'
+import { useCallback, useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { AlertCircle, Shield } from 'lucide-react'
+import { useSession } from '@/components/app/session'
 import BalanceSummary from '@/components/dashboard/balance-summary'
 import QuickActions from '@/components/dashboard/quick-actions'
-import RecentTransactions from '@/components/dashboard/recent-transactions'
-import SpendingChart from '@/components/dashboard/spending-chart'
+import RecentTransactions, { type Transaction } from '@/components/dashboard/recent-transactions'
+import SpendingChart, { type ChartData } from '@/components/dashboard/spending-chart'
 import SecurityStatus from '@/components/dashboard/security-status'
+import {
+  ApiError,
+  api,
+  clearSession,
+  type SpendingPoint,
+  type TransactionItem,
+  type Wallet,
+} from '@/lib/api'
+
+type PeriodKey = '7-days' | '30-days' | '3-months' | '12-months'
+
+const toLocalDate = (date: Date) => {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+const toTransaction = (transaction: TransactionItem): Transaction => {
+  const incoming = transaction.direction === 'INCOMING'
+  const completedAt = new Date(transaction.completedAt)
+  return {
+    id: transaction.id,
+    description: transaction.description,
+    counterparty: transaction.counterparty.name,
+    note: transaction.note ?? undefined,
+    amount: Number(transaction.amount),
+    type: incoming ? 'income' : 'expense',
+    status: transaction.status === 'COMPLETED' ? 'success' : 'failed',
+    date: toLocalDate(completedAt),
+    time: new Intl.DateTimeFormat('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(completedAt),
+  }
+}
+
+const toPoint = (point: SpendingPoint): ChartData => ({
+  period: point.label,
+  income: Number(point.income),
+  expense: Number(point.expense),
+})
+
+const formatCurrency = (amount: number) => new Intl.NumberFormat('vi-VN').format(amount)
+
+const statusLabel = (value?: string) => {
+  if (!value) return 'đang tải'
+  if (value === 'ACTIVE') return 'Đang hoạt động'
+  if (value === 'VERIFIED') return 'Đã xác minh'
+  return value
+}
 
 export default function DashboardPage() {
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [showBalance, setShowBalance] = useState(true)
+  const router = useRouter()
+  const { profile, loadingProfile, showBalance, setShowBalance } = useSession()
+  const [wallets, setWallets] = useState<Wallet[] | undefined>()
+  const [transactions, setTransactions] = useState<Transaction[] | undefined>()
+  const [chartData, setChartData] = useState<Partial<Record<PeriodKey, ChartData[]>> | undefined>()
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [walletData, transferData, s7, s30, s3, s12] = await Promise.all([
+        api.wallets(),
+        api.transactions({ limit: 6 }),
+        api.spending('7d'),
+        api.spending('30d'),
+        api.spending('3m'),
+        api.spending('12m'),
+      ])
+      setWallets(walletData.items)
+      setTransactions(transferData.items.map(toTransaction))
+      setChartData({
+        '7-days': s7.points.map(toPoint),
+        '30-days': s30.points.map(toPoint),
+        '3-months': s3.points.map(toPoint),
+        '12-months': s12.points.map(toPoint),
+      })
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401)) {
+        clearSession()
+        router.replace('/login')
+        return
+      }
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Không thể tải dữ liệu. Kiểm tra API Gateway đã chạy chưa.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [router])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
+  const firstTransaction = transactions?.[0]
+  const firstName = profile?.fullName ?? (loadingProfile ? 'đang tải…' : 'bạn')
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <DashboardHeader 
-        onMenuClick={() => setSidebarOpen(!sidebarOpen)}
-        showBalance={showBalance}
-        onToggleBalance={() => setShowBalance(!showBalance)}
-      />
-      
-      <div className="flex">
-        <DashboardSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        
-        <main className="flex-1">
-          {/* Welcome Section */}
-          <section className="bg-white border-b border-gray-200">
-            <div className="max-w-7xl mx-auto px-6 py-5">
-              <h1 className="text-2xl font-semibold text-gray-900 mb-2">
-                Xin chào, Nguyễn Minh Anh
-              </h1>
-              <div className="text-sm text-gray-600">
-                <p>
-                  Lần đăng nhập gần nhất: <span className="font-medium text-gray-900">Hôm nay, 09:42</span> — Chrome / Windows
+    <>
+      <header className="dashboard-head">
+              <div>
+                <h1 className="dashboard-title">Xin chào, {firstName}</h1>
+                <p className="dashboard-sub">
+                  Số điện thoại: {profile?.phone ?? 'đang tải'}. Hạng {profile?.tier ?? 'đang tải'}.
                 </p>
               </div>
-            </div>
-          </section>
-
-          <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
-            {/* Balance Summary */}
-            <BalanceSummary showBalance={showBalance} onToggleBalance={() => setShowBalance(!showBalance)} />
-
-            {/* Quick Actions */}
-            <QuickActions />
-
-            {/* Main Content Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              {/* Left Column */}
-              <div className="lg:col-span-2 space-y-8">
-                {/* Recent Transactions */}
-                <RecentTransactions />
-
-                {/* Spending Chart */}
-                <SpendingChart />
-              </div>
-
-              {/* Right Column */}
-              <div className="space-y-8">
-                {/* Security Status */}
-                <SecurityStatus />
-
-                {/* Notifications */}
-                <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <h3 className="font-semibold text-gray-900 mb-4">Thông báo gần đây</h3>
-                  <div className="space-y-3">
-                    <div className="p-4 bg-amber-50 border border-amber-100 rounded-lg hover:bg-amber-100/50 transition-colors">
-                      <p className="text-sm font-medium text-amber-900">Giao dịch chuyển khoản</p>
-                      <p className="text-xs text-amber-700 mt-1">Chuyển 2.000.000 ₫ thành công</p>
-                    </div>
-                    <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-lg hover:bg-emerald-100/50 transition-colors">
-                      <p className="text-sm font-medium text-emerald-900">Đăng nhập mới</p>
-                      <p className="text-xs text-emerald-700 mt-1">Chrome / Windows - 09:42</p>
-                    </div>
-                    <div className="p-4 bg-blue-50 border border-blue-100 rounded-lg hover:bg-blue-100/50 transition-colors">
-                      <p className="text-sm font-medium text-blue-900">Sao kê tháng</p>
-                      <p className="text-xs text-blue-700 mt-1">Tháng 8 đã sẵn sàng tải</p>
-                    </div>
-                  </div>
+              {profile && (
+                <div className="dashboard-meta">
+                  <span className="chip chip--neutral">KYC {statusLabel(profile.kycStatus)}</span>
+                  <span className="chip chip--ok">{statusLabel(profile.status)}</span>
                 </div>
+              )}
+      </header>
+
+      {error && (
+              <div className="dashboard-alert" role="alert">
+                <span className="dashboard-alert__icon">
+                  <AlertCircle size={18} aria-hidden />
+                </span>
+                <div>
+                  <p className="dashboard-alert__title">Không tải được dữ liệu tài khoản.</p>
+                  <p>{error}</p>
+                </div>
+                <button type="button" className="btn btn--quiet" onClick={loadData}>
+                  Thử lại
+                </button>
               </div>
-            </div>
-          </div>
-        </main>
+            )}
+
+      <div className="dashboard-grid">
+        <div className="col-8 dashboard-position">
+                <BalanceSummary
+                  showBalance={showBalance}
+                  onToggleBalance={() => setShowBalance(!showBalance)}
+                  wallets={wallets}
+                />
+              </div>
+
+              <div className="col-4 dashboard-security">
+                <SecurityStatus />
+              </div>
+
+              <div className="col-8 dashboard-ledger">
+                <RecentTransactions
+                  transactions={transactions}
+                  loading={loading && transactions === undefined}
+                />
+              </div>
+
+              <div className="col-4 dashboard-stack">
+                <QuickActions />
+
+                <section className="sheet" aria-labelledby="notices-title">
+                  <div className="sheet__head">
+                    <h2 id="notices-title" className="sheet__title">
+                      Thông báo gần đây
+                    </h2>
+                    <Link href="/notifications" className="btn btn--text">
+                      Xem tất cả
+                    </Link>
+                  </div>
+                  <div className="notice-list">
+                    {loading && transactions === undefined ? (
+                      [0, 1, 2].map((row) => (
+                        <div className="notice" key={row} aria-hidden>
+                          <span className="skeleton skeleton--pulse skeleton--row" />
+                          <span className="skeleton skeleton--pulse skeleton--line" />
+                        </div>
+                      ))
+                    ) : (
+                      <>
+                        <div className="notice">
+                          <p className="notice__title">Giao dịch chuyển khoản</p>
+                          <p className="notice__text">
+                            {firstTransaction
+                              ? `${firstTransaction.description}, ${formatCurrency(firstTransaction.amount)} ₫`
+                              : 'Chưa có giao dịch nào.'}
+                          </p>
+                        </div>
+                        <div className="notice">
+                          <p className="notice__title">Đăng nhập mới</p>
+                          <p className="notice__text">
+                            {profile
+                              ? `${profile.phone}, hạng ${profile.tier}`
+                              : 'Đang tải phiên đăng nhập.'}
+                          </p>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </section>
+
+                <section className="note" aria-labelledby="tip-title">
+                  <Shield size={16} aria-hidden />
+                  <div>
+                    <h2 id="tip-title" className="note__title">
+                      Mẹo bảo mật
+                    </h2>
+                    <p className="note__text">
+                      Không chia sẻ mật khẩu hoặc OTP với bất kỳ ai.
+                    </p>
+                  </div>
+                </section>
+              </div>
+
+        <div className="col-12 dashboard-flow">
+          <SpendingChart
+            dataByPeriod={chartData}
+            loading={loading && chartData === undefined}
+          />
+        </div>
       </div>
-    </div>
+    </>
   )
 }
