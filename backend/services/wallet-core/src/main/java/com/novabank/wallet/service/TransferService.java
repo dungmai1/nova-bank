@@ -161,7 +161,7 @@ public class TransferService {
                     evaluation == null ? null : evaluation.evaluationId()));
 
             return new TransferOutcome(
-                    toResponse(result.transfer(), userId, result.transactionId()), false);
+                    toResponse(result.transfer(), userId, String.valueOf(result.transactionId())), false);
         } catch (ApiException ex) {
             idempotency.fail(userId, idempotencyKey, ex.getStatus().value(), ex.getCode(),
                     ex.getMessage(), ex.isRetryable());
@@ -208,9 +208,9 @@ public class TransferService {
         return new TransferOutcome(toResponse(transfer, userId, transactionId(transfer.getId(), walletId)), false);
     }
 
-    private Long transactionId(UUID transferId, UUID walletId) {
+    private String transactionId(UUID transferId, UUID walletId) {
         return ledgerEntries.findByTransferIdAndWalletId(transferId, walletId)
-                .map(entry -> entry.getId())
+                .map(entry -> String.valueOf(entry.getId()))
                 .orElse(null);
     }
 
@@ -241,7 +241,7 @@ public class TransferService {
                 null);
     }
 
-    public static TransferResponse toResponse(Transfer transfer, UUID viewerId, Long transactionId) {
+    public static TransferResponse toResponse(Transfer transfer, UUID viewerId, String transactionId) {
         boolean outgoing = transfer.getSenderUserId().equals(viewerId);
         Counterparty counterparty = outgoing
                 ? new Counterparty(transfer.getRecipientUserId(), transfer.getRecipientName(),

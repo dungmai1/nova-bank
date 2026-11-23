@@ -32,7 +32,7 @@ public class TransactionQueryService {
 
     private static final String SELECT_COLUMNS = """
             select l.id, l.transfer_id, l.direction, l.amount, l.balance_after, l.description, l.created_at,
-                   t.reference, t.note,
+                   t.reference, t.note, t.flagged,
                    case when l.direction = 'DEBIT' then t.recipient_user_id  else t.sender_user_id  end as cp_user_id,
                    case when l.direction = 'DEBIT' then t.recipient_name     else t.sender_name     end as cp_name,
                    case when l.direction = 'DEBIT' then t.recipient_phone    else t.sender_phone    end as cp_phone
@@ -177,6 +177,7 @@ public class TransactionQueryService {
                 rs.getTimestamp("created_at").toInstant(),
                 rs.getString("reference"),
                 rs.getString("note"),
+                rs.getBoolean("flagged"),
                 rs.getObject("cp_user_id", UUID.class),
                 rs.getString("cp_name"),
                 rs.getString("cp_phone"));

@@ -131,6 +131,7 @@ check "spending counts the deposit as income" "true" \
 BALANCE_AFTER_FIRST="$(curl -s "${GATEWAY}/api/v1/wallets" -H "Authorization: Bearer ${SENDER_TOKEN}" | jq -r '.totalBalance')"
 
 check "receipt has transaction id" "true" "$(json '.transactionId != null')"
+check "receipt transaction id is a string" "string" "$(json '.transactionId | type')"
 
 echo "==> Idempotent replay of ${KEY}"
 post_json "${GATEWAY}/api/v1/transfers" "$(jq -n \

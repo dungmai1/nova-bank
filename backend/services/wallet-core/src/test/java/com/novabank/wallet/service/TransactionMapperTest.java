@@ -20,7 +20,7 @@ class TransactionMapperTest {
     private static TransactionMapper.Row transfer(Direction direction) {
         return new TransactionMapper.Row(1245L, TRANSFER_ID, direction, new BigDecimal("500000.00"),
                 new BigDecimal("39500000.00"), "Chuyển tiền đến Trần Hùng", WHEN,
-                "TRF2026112315301200042", "Tiền ăn", COUNTERPARTY, "Trần Hùng", "0901000002");
+                "TRF2026112315301200042", "Tiền ăn", true, COUNTERPARTY, "Trần Hùng", "0901000002");
     }
 
     @Test
@@ -37,6 +37,12 @@ class TransactionMapperTest {
     }
 
     @Test
+    void flaggedTransferKeepsTheFraudFlag() {
+        var item = TransactionMapper.toItem(transfer(Direction.DEBIT), "VND");
+        assertThat(item.flagged()).isTrue();
+    }
+
+    @Test
     void creditBecomesIncoming() {
         assertThat(TransactionMapper.toItem(transfer(Direction.CREDIT), "VND").direction())
                 .isEqualTo("INCOMING");
@@ -45,7 +51,7 @@ class TransactionMapperTest {
     @Test
     void depositIsCompletedNovaBankWithoutPhone() {
         var row = new TransactionMapper.Row(9L, null, Direction.CREDIT, new BigDecimal("5000000.00"),
-                new BigDecimal("44500000.00"), "Nạp tiền vào tài khoản", WHEN, null, null, null, null, null);
+                new BigDecimal("44500000.00"), "Nạp tiền vào tài khoản", WHEN, null, null, false, null, null, null);
         var item = TransactionMapper.toItem(row, "VND");
         assertThat(item.type()).isEqualTo("DEPOSIT");
         assertThat(item.status()).isEqualTo("COMPLETED");

@@ -45,7 +45,7 @@ public final class TransferDtos {
             String note,
             Instant createdAt,
             Instant completedAt,
-            Long transactionId
+            String transactionId
     ) {
     }
 

@@ -33,6 +33,7 @@ public final class TransactionMapper {
             Instant createdAt,
             String reference,
             String note,
+            boolean flagged,
             UUID counterpartyUserId,
             String counterpartyName,
             String counterpartyPhone
@@ -56,7 +57,7 @@ public final class TransactionMapper {
                 currency,
                 row.balanceAfter(),
                 "COMPLETED",
-                false,
+                deposit ? false : row.flagged(),
                 row.note(),
                 row.description(),
                 row.createdAt(),

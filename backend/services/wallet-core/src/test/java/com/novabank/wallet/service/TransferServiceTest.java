@@ -101,7 +101,7 @@ class TransferServiceTest {
         assertThat(outcome.replay()).isFalse();
         assertThat(outcome.response().id()).isEqualTo(transfer.getId());
         assertThat(outcome.response().direction()).isEqualTo("OUTGOING");
-        assertThat(outcome.response().transactionId()).isEqualTo(77L);
+        assertThat(outcome.response().transactionId()).isEqualTo("77");
         verify(executor).execute(any());
     }
 

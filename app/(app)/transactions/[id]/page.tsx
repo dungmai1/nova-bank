@@ -12,7 +12,7 @@ import { formatDateTime, formatVnd, transferStatusLabel } from '@/lib/format'
 export default function TransactionDetailPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
-  const [transfer, setTransfer] = useState<Transfer | null>(null)
+  const [transaction, setTransaction] = useState<TransactionItem | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)

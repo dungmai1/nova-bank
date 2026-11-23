@@ -60,10 +60,11 @@ export default function BeneficiariesPage() {
     for (const transfer of transfers ?? []) {
       if (transfer.direction !== 'OUTGOING' || transfer.type !== 'TRANSFER') continue
       const key = transfer.counterparty.phone || transfer.counterparty.userId
+      if (!key) continue
       const current = map.get(key)
       if (!current) {
         map.set(key, {
-          userId: transfer.counterparty.userId,
+          userId: transfer.counterparty.userId ?? key,
           name: transfer.counterparty.name,
           phone: transfer.counterparty.phone,
           lastAt: transfer.completedAt,
