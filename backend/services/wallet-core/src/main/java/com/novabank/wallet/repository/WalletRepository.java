@@ -20,6 +20,8 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
 
     List<Wallet> findByUserIdOrderByCreatedAtAsc(UUID userId);
 
+    Optional<Wallet> findByIdAndUserId(UUID id, UUID userId);
+
     /**
      * Deterministic lock ordering by id prevents the classic A→B / B→A deadlock when two
      * transfers touch the same pair of wallets in opposite directions.
