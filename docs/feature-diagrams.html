@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nova Bank — Sơ đồ chức năng</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #16211f;
+    --muted: #5c6b68;
+    --line: #d9e2df;
+    --paper: #ffffff;
+    --bg: #f4f7f6;
+    --accent: #0f766e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    padding: 32px clamp(20px, 5vw, 56px) 24px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.02em; }
+  header p { margin: 0; color: var(--muted); max-width: 72ch; }
+  #status { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  #status[data-error="true"] { color: #b42318; }
+  .layout {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 32px;
+    align-items: start;
+    padding: 28px clamp(20px, 5vw, 56px) 80px;
+  }
+  nav {
+    position: sticky;
+    top: 20px;
+    max-height: calc(100vh - 40px);
+    overflow: auto;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  nav p { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  nav ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+  nav a { color: var(--ink); text-decoration: none; }
+  nav a:hover { color: var(--accent); }
+  main { display: grid; gap: 22px; min-width: 0; }
+  section {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px;
+    scroll-margin-top: 16px;
+  }
+  section h2 { margin: 0 0 14px; font-size: 18px; }
+  .diagram { margin: 0 0 14px; }
+  .diagram:last-child { margin-bottom: 0; }
+  .canvas { display: flex; justify-content: center; overflow-x: auto; min-height: 40px; }
+  .canvas > svg { max-width: 100%; height: auto; }
+  figcaption { margin-top: 8px; font-size: 12px; color: var(--muted); text-align: center; }
+  .canvas--error {
+    display: block;
+    padding: 12px 14px;
+    border: 1px dashed #d92d20;
+    border-radius: 10px;
+    color: #b42318;
+    background: #fef3f2;
+    font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap;
+  }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; max-height: none; }
+  }
+  @media print {
+    body { background: #fff; }
+    nav { display: none; }
+    .layout { display: block; padding: 0; }
+    section { break-inside: avoid; border: none; padding: 8px 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Nova Bank — Sơ đồ từng chức năng</h1>
+  <p>Sinh từ <code>docs/feature-diagrams.md</code>. Sơ đồ bám theo code hiện tại; mỗi hình cho biết màn hình, API và nhánh lỗi.</p>
+  <p id="status">Đang render 23 sơ đồ…</p>
+</header>
+<div class="layout">
+  <nav>
+    <p>Mục lục</p>
+    <ol>
+        <li><a href="#section-0">0. Bản đồ chức năng</a></li>
+        <li><a href="#section-1">1. Kiến trúc tổng quan</a></li>
+        <li><a href="#section-2">2. Đăng nhập</a></li>
+        <li><a href="#section-3">3. Giữ phiên và refresh token</a></li>
+        <li><a href="#section-4">4. Đăng xuất</a></li>
+        <li><a href="#section-5">5. Vỏ ứng dụng và bảo vệ route</a></li>
+        <li><a href="#section-6">6. Tổng quan — Dashboard</a></li>
+        <li><a href="#section-7">7. Tài khoản</a></li>
+        <li><a href="#section-8">8. Chuyển tiền — phía UI</a></li>
+        <li><a href="#section-9">9. Chuyển tiền — saga backend</a></li>
+        <li><a href="#section-10">10. Idempotency của chuyển tiền</a></li>
+        <li><a href="#section-11">11. Người thụ hưởng</a></li>
+        <li><a href="#section-12">12. Giao dịch</a></li>
+        <li><a href="#section-13">13. Chi tiết giao dịch</a></li>
+        <li><a href="#section-14">14. Sao kê</a></li>
+        <li><a href="#section-15">15. Thông báo — pipeline sự kiện</a></li>
+        <li><a href="#section-16">16. Thông báo — trạng thái đọc</a></li>
+        <li><a href="#section-17">17. Hồ sơ</a></li>
+        <li><a href="#section-18">18. Bảo mật và lịch sử đăng nhập</a></li>
+        <li><a href="#section-19">19. Cài đặt</a></li>
+        <li><a href="#section-20">20. Thẻ</a></li>
+        <li><a href="#section-21">21. Quy tắc gian lận</a></li>
+        <li><a href="#section-22">22. Sổ cái và đối soát</a></li>
+    </ol>
+  </nav>
+  <main>
+
+      <section id="section-0">
+        <h2>0. Bản đồ chức năng</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-0" data-diagram="0"></div>
+          <figcaption>0. Bản đồ chức năng</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-1">
+        <h2>1. Kiến trúc tổng quan</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-1" data-diagram="1"></div>
+          <figcaption>1. Kiến trúc tổng quan</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-2">
+        <h2>2. Đăng nhập</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-2" data-diagram="2"></div>
+          <figcaption>2. Đăng nhập</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-3">
+        <h2>3. Giữ phiên và refresh token</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-3" data-diagram="3"></div>
+          <figcaption>3. Giữ phiên và refresh token</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-4">
+        <h2>4. Đăng xuất</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-4" data-diagram="4"></div>
+          <figcaption>4. Đăng xuất</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-5">
+        <h2>5. Vỏ ứng dụng và bảo vệ route</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-5" data-diagram="5"></div>
+          <figcaption>5. Vỏ ứng dụng và bảo vệ route</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-6">
+        <h2>6. Tổng quan — Dashboard</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-6" data-diagram="6"></div>
+          <figcaption>6. Tổng quan — Dashboard</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-7">
+        <h2>7. Tài khoản</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-7" data-diagram="7"></div>
+          <figcaption>7. Tài khoản</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-8">
+        <h2>8. Chuyển tiền — phía UI</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-8" data-diagram="8"></div>
+          <figcaption>8. Chuyển tiền — phía UI</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-9">
+        <h2>9. Chuyển tiền — saga backend</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-9" data-diagram="9"></div>
+          <figcaption>9. Chuyển tiền — saga backend</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-10">
+        <h2>10. Idempotency của chuyển tiền</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-10" data-diagram="10"></div>
+          <figcaption>10. Idempotency của chuyển tiền</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-11">
+        <h2>11. Người thụ hưởng</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-11" data-diagram="11"></div>
+          <figcaption>11. Người thụ hưởng</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-12">
+        <h2>12. Giao dịch</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-12" data-diagram="12"></div>
+          <figcaption>12. Giao dịch</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-13">
+        <h2>13. Chi tiết giao dịch</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-13" data-diagram="13"></div>
+          <figcaption>13. Chi tiết giao dịch</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-14">
+        <h2>14. Sao kê</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-14" data-diagram="14"></div>
+          <figcaption>14. Sao kê</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-15">
+        <h2>15. Thông báo — pipeline sự kiện</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-15" data-diagram="15"></div>
+          <figcaption>15. Thông báo — pipeline sự kiện</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-16">
+        <h2>16. Thông báo — trạng thái đọc</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-16" data-diagram="16"></div>
+          <figcaption>16. Thông báo — trạng thái đọc</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-17">
+        <h2>17. Hồ sơ</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-17" data-diagram="17"></div>
+          <figcaption>17. Hồ sơ</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-18">
+        <h2>18. Bảo mật và lịch sử đăng nhập</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-18" data-diagram="18"></div>
+          <figcaption>18. Bảo mật và lịch sử đăng nhập</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-19">
+        <h2>19. Cài đặt</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-19" data-diagram="19"></div>
+          <figcaption>19. Cài đặt</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-20">
+        <h2>20. Thẻ</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-20" data-diagram="20"></div>
+          <figcaption>20. Thẻ</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-21">
+        <h2>21. Quy tắc gian lận</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-21" data-diagram="21"></div>
+          <figcaption>21. Quy tắc gian lận</figcaption>
+        </figure>
+      </section>
+
+      <section id="section-22">
+        <h2>22. Sổ cái và đối soát</h2>
+        <figure class="diagram">
+          <div class="canvas" id="diagram-22" data-diagram="22"></div>
+          <figcaption>22. Sổ cái và đối soát</figcaption>
+        </figure>
+      </section>
+  </main>
+</div>
+<script id="diagram-sources" type="application/json">["flowchart TD\n  App[\"NOVA BANK — Internet Banking demo\"]\n  App --> Auth[\"Xác thực và phiên\"]\n  App --> Money[\"Tiền và giao dịch\"]\n  App --> History[\"Lịch sử và sao kê\"]\n  App --> Account[\"Tài khoản và thiết bị\"]\n\n  Auth --> Login[\"/login\"]\n  Auth --> Refresh[\"Refresh token 401\"]\n  Auth --> Logout[\"Đăng xuất\"]\n\n  Money --> Dash[\"/dashboard\"]\n  Money --> Accounts[\"/accounts\"]\n  Money --> Transfer[\"/transfers\"]\n  Money --> Benef[\"/beneficiaries\"]\n\n  History --> Tx[\"/transactions\"]\n  History --> Detail[\"/transactions/[id]\"]\n  History --> Statement[\"/statements\"]\n  History --> Noti[\"/notifications\"]\n\n  Account --> Profile[\"/profile\"]\n  Account --> Security[\"/security + /login-history\"]\n  Account --> Settings[\"/settings\"]\n  Account --> Cards[\"/cards\"]","flowchart LR\n  UI[\"Next.js UI :3002\"] -->|Bearer JWT| GW[\"API Gateway :8080\"]\n  GW --> ID[\"Identity :8081\"]\n  GW --> WC[\"Wallet Core :8082\"]\n  GW --> NS[\"Notification :8084\"]\n  WC -->|internal token| ID\n  WC -->|internal token| FR[\"Fraud :8083\"]\n  WC --> WDB[(\"wallet_db\")]\n  ID --> IDB[(\"identity_db\")]\n  NS --> NDB[(\"notification_db\")]\n  WC -.->|outbox| K[\"Kafka :9092\"]\n  K -.-> NS","sequenceDiagram\n  autonumber\n  participant U as Người dùng\n  participant L as Trang /login\n  participant API as lib/api.ts\n  participant G as API Gateway\n  participant I as Identity\n  participant S as Storage\n\n  U->>L: nhập số điện thoại/email + mật khẩu\n  L->>L: chặn ô rỗng\n  L->>API: login(identifier, password, remember)\n  API->>G: POST /api/v1/auth/login\n  G->>G: rate limit 10 req/phút/IP\n  G->>I: chuyển tiếp\n  I->>I: BCrypt verify + tạo access/refresh token\n  I-->>API: accessToken, refreshToken, user\n  API->>S: lưu localStorage hoặc sessionStorage\n  API->>S: recordLogin(device, browser, mode)\n  API-->>L: AuthResponse\n  L-->>U: \"Đăng nhập thành công\"\n  L->>L: 400ms sau chuyển /dashboard\n  Note over L,I: 401 → \"Sai thông tin đăng nhập\"\u003cbr/>429 → \"Thử lại sau một phút\"","flowchart TD\n  A[\"apiFetch(path)\"] --> B[\"Gắn Bearer access token\"]\n  B --> C[\"fetch tới API Gateway\"]\n  C --> D{\"HTTP 401?\"}\n  D -- Không --> E{\"HTTP 2xx?\"}\n  E -- Có --> F[\"Trả JSON hoặc undefined\"]\n  E -- Không --> G[\"throw ApiError(status, code)\"]\n  D -- Có --> H[\"refreshSession — single-flight\"]\n  H --> I{\"Có refresh token?\"}\n  I -- Không --> J[\"clearSession()\"]\n  I -- Có --> K[\"POST /api/v1/auth/refresh\"]\n  K --> L{\"Thành công?\"}\n  L -- Không --> J\n  L -- Có --> M[\"saveSession — token xoay vòng\"]\n  M --> N[\"Thử lại apiFetch đúng 1 lần\"]\n  J --> O[\"Trang gọi redirect /login\"]","flowchart LR\n  A[\"Nút Đăng xuất trên header\"] --> B[\"logout()\"]\n  B --> C{\"Có refresh token?\"}\n  C -- Có --> D[\"POST /api/v1/auth/logout — revoke\"]\n  C -- Không --> E[\"Bỏ qua\"]\n  D --> F[\"clearSession()\"]\n  E --> F\n  F --> G[\"Xoá access, refresh, user, remember\"]\n  G --> H[\"router.replace('/login')\"]","flowchart TD\n  A[\"Mở route trong app/(app)/\"] --> B[\"layout mount\"]\n  B --> C{\"Có access token trong storage?\"}\n  C -- Không --> D[\"router.replace('/login')\"]\n  C -- Có --> E[\"Đọc nova.show_balance\"]\n  E --> F[\"ready = true\"]\n  F --> G[\"api.me() → GET /api/v1/users/me\"]\n  G --> H{\"Kết quả\"}\n  H -- 200 --> I[\"SessionContext.profile\"]\n  H -- 401 --> J[\"clearSession → /login\"]\n  H -- Khác --> K[\"Banner 'Không tải được hồ sơ' + Thử lại\"]\n  I --> L[\"Header + Sidebar + nội dung trang\"]\n  K --> L\n  L --> M[\"Mọi trang con dùng chung showBalance, profile\"]","flowchart TD\n  A[\"/dashboard\"] --> B[\"SessionContext.profile\"]\n  A --> C[\"Promise.all 6 request\"]\n  C --> C1[\"GET /api/v1/wallets\"]\n  C --> C2[\"GET /api/v1/transactions?limit=6\"]\n  C --> C3[\"GET /api/v1/dashboard/spending?range=7d\"]\n  C --> C4[\"GET /api/v1/dashboard/spending?range=30d\"]\n  C --> C5[\"GET /api/v1/dashboard/spending?range=3m\"]\n  C --> C6[\"GET /api/v1/dashboard/spending?range=12m\"]\n  C1 --> D[\"Tổng số dư + số tài khoản\"]\n  C2 --> E[\"6 giao dịch gần nhất + link chi tiết\"]\n  C3 --> F[\"Biểu đồ thu/chi — 4 tab đổi tại chỗ\"]\n  C4 --> F\n  C5 --> F\n  C6 --> F\n  D --> G[\"Quick actions + trạng thái bảo mật\"]\n  E --> G\n  F --> G\n  C --> X{\"Lỗi?\"}\n  X -- 401 --> Y[\"clearSession → /login\"]\n  X -- Khác --> Z[\"Banner lỗi + Thử lại\"]","flowchart TD\n  A[\"/accounts\"] --> B[\"GET /api/v1/wallets\"]\n  B --> C[\"items, totalBalance, accountCount, currency\"]\n  C --> D[\"Khối tổng số dư — tôn trọng showBalance\"]\n  C --> E[\"Từng ví: PAYMENT / SAVINGS\"]\n  E --> F[\"Tên, số dư, trạng thái, id đã che\"]\n  E --> G[\"Link chuyển tiền / tải sao kê\"]\n  B --> H{\"Lỗi?\"}\n  H -- 401 --> I[\"clearSession → /login\"]\n  H -- Khác --> J[\"Banner lỗi + Thử lại\"]","flowchart TD\n  A[\"/transfers\"] --> B[\"Song song: GET /wallets + GET /transactions?limit=20\"]\n  B --> C[\"Chọn ví PAYMENT + gợi ý 4 người đã chuyển gần đây\"]\n  C --> C0[\"Ví chọn chỉ để hiển thị — backend luôn dùng ví PAYMENT\"]\n  C0 --> D[\"Nhập SĐT, số tiền, nội dung\"]\n  D --> E{\"Validate client\"}\n  E -- SĐT sai --> E1[\"Báo 'SĐT chưa hợp lệ'\"]\n  E -- Số tiền ≤ 0 --> E2[\"Báo 'Số tiền chưa hợp lệ'\"]\n  E -- Vượt số dư --> E3[\"Báo 'Số dư không đủ'\"]\n  E -- Hợp lệ --> F[\"POST /api/v1/transfers + Idempotency-Key\"]\n  F --> G{\"Kết quả\"}\n  G -- 201 hoặc 200 replay --> H[\"Receipt: số tiền, người nhận, mã tham chiếu\"]\n  H --> I[\"Reload ví + link /transactions/{id}\"]\n  G -- 403 fraud_blocked --> J[\"Hiện lý do trong properties.reasons\"]\n  G -- 422 --> K[\"insufficient_funds, recipient_not_found, ...\"]\n  G -- 409 --> L[\"idempotency_key_reused, request_in_progress\"]\n  G -- 503 --> M[\"fraud_unavailable — thử lại sau\"]\n  J --> N[\"Đổi ví/SĐT/số tiền/nội dung → sinh key mới\"]\n  K --> N\n  L --> N\n  M --> N","sequenceDiagram\n  autonumber\n  participant C as Client\n  participant G as API Gateway\n  participant W as Wallet Core\n  participant DB as wallet_db\n  participant I as Identity\n  participant F as Fraud\n  participant K as Kafka\n  participant N as Notification\n\n  C->>G: POST /api/v1/transfers + Idempotency-Key\n  G->>G: verify RS256 JWT qua JWKS\n  G->>W: X-User-Id + gateway token\n  W->>DB: reserve idempotency key\n  W->>DB: đọc ví người gửi\n  W->>I: GET /internal/v1/users/by-phone/{phone}\n  I-->>W: người nhận, status, tier\n  W->>F: POST /internal/v1/evaluations\n  F-->>W: PASS / FLAG / BLOCK\n  alt BLOCK\n    W-->>C: 403 fraud_blocked\n  else PASS hoặc FLAG\n    opt FLAG\n      W->>W: flagged = true, lưu decision\n    end\n    opt Giao dịch giá trị lớn\n      W->>I: kiểm tra lại trạng thái người nhận\n    end\n    W->>DB: TX — lock 2 ví theo id, debit, credit, 2 ledger rows, transfer, outbox\n    DB-->>W: COMMIT\n    W-->>C: 201 kèm transactionId\n    W-)K: outbox relay → wallet.transfer-completed.v1\n    K-)N: transfer-completed\n    N->>N: dedupe + tạo 2 thông báo\n  else Fraud không sẵn sàng\n    W-->>C: 503 fraud_unavailable — fail-closed\n  end","stateDiagram-v2\n  [*] --> RESERVED: insert on conflict do nothing\n  RESERVED --> COMPLETED: commit transfer + ledger + outbox\n  RESERVED --> FAILED: lỗi nghiệp vụ, lưu response\n  FAILED --> RESERVED: retryable và quá 30 giây\n  COMPLETED --> [*]\n  note right of RESERVED\n    Cùng key + cùng payload → replay 200\n    Cùng key + payload khác → 409\n    Cùng key khi đang chạy → 409\n  end note","flowchart TD\n  A[\"/beneficiaries\"] --> B[\"GET /api/v1/transactions?limit=100\"]\n  B --> C[\"Lọc direction=OUTGOING và type=TRANSFER\"]\n  C --> D[\"Gom theo phone hoặc userId\"]\n  D --> E[\"Đếm số lần + lần gần nhất\"]\n  E --> F[\"Sắp xếp theo lần gần nhất\"]\n  F --> G[\"Tìm kiếm theo tên/SĐT tại client\"]\n  G --> H[\"Chuyển nhanh → /transfers?to=&name=\"]\n  B --> I{\"Lỗi?\"}\n  I -- 401 --> J[\"clearSession → /login\"]\n  I -- Khác --> K[\"Empty hoặc error state\"]\n  Note[\"Danh bạ chỉ dẫn xuất từ giao dịch, không lưu riêng\"]\n  F -.-> Note","flowchart TD\n  A[\"/transactions\"] --> B[\"GET /api/v1/transactions?limit=50\"]\n  B --> C[\"items + nextCursor + totals\"]\n  C --> D[\"Mỗi dòng là một bút toán ledger\"]\n  D --> E[\"Lọc chiều: tất cả / vào / ra tại client\"]\n  D --> F[\"Tìm theo đối tác, nội dung, mã tham chiếu\"]\n  E --> G[\"Tổng vào/ra của phần đang hiện\"]\n  F --> G\n  D --> H[\"Tải thêm với cursor=nextCursor\"]\n  H --> B\n  D --> I[\"Xuất CSV phần đang hiện\"]\n  D --> J[\"Mở /transactions/{id}\"]\n  B --> K{\"Lỗi?\"}\n  K -- 401 --> L[\"clearSession → /login\"]\n  K -- Khác --> M[\"Error state + Thử lại\"]","flowchart TD\n  A[\"/transactions/[id]\"] --> B[\"GET /api/v1/transactions/{id}\"]\n  B --> C{\"Kết quả\"}\n  C -- 200 của chủ tài khoản --> D[\"Số tiền, số dư sau, đối tác, trạng thái, nội dung\"]\n  D --> E[\"Copy mã tham chiếu\"]\n  D --> F[\"Quay lại danh sách\"]\n  C -- 401 --> G[\"clearSession → /login\"]\n  C -- 403 hoặc 404 --> H[\"'Không tìm thấy giao dịch này'\"]","flowchart TD\n  A[\"/statements\"] --> B[\"Chọn kỳ: 30 / 90 / 365 ngày / tất cả\"]\n  B --> C[\"GET /api/v1/transactions?limit=100&from=...\"]\n  C --> D[\"items + totals + openingBalance + closingBalance\"]\n  D --> E[\"Bảng: thời gian, mã, đối tác, số tiền, số dư sau\"]\n  D --> F[\"Đối soát: mở đầu + tiền vào − tiền ra = cuối kỳ\"]\n  D --> G[\"Tải CSV UTF-8 có BOM\"]\n  C --> H{\"Lỗi?\"}\n  H -- 401 --> I[\"clearSession → /login\"]\n  H -- Khác --> J[\"Error state\"]\n  Note[\"UI lấy tối đa 100 dòng mỗi kỳ\"]\n  C -.-> Note","sequenceDiagram\n  autonumber\n  participant W as Wallet Core\n  participant OB as outbox_events\n  participant K as Kafka\n  participant N as Notification\n  participant NDB as notification_db\n  participant UI as /notifications\n\n  W->>OB: ghi event trong cùng TX chuyển tiền\n  OB-->>K: OutboxRelay publish wallet.transfer-completed.v1\n  K->>N: consume transfer-completed\n  N->>NDB: insert processed_events — dedupe\n  alt Event đã xử lý\n    N->>N: bỏ qua\n  else Event mới\n    N->>NDB: 2 notification cho người gửi và người nhận, cùng TX\n  end\n  Note over N,K: Lỗi xử lý → retry 3 lần, sau đó đẩy sang -dlt\n  UI->>N: GET /api/v1/notifications?limit=50\n  N-->>UI: items + unreadCount","flowchart TD\n  A[\"Mở /notifications\"] --> B[\"GET /api/v1/notifications\"]\n  B --> C[\"Render theo kind: TRANSACTION / SECURITY\"]\n  C --> D[\"Lọc all / giao dịch / bảo mật\"]\n  C --> E{\"Click một thông báo chưa đọc?\"}\n  E -- Có --> F[\"Cập nhật UI ngay — optimistic\"]\n  F --> G[\"POST /api/v1/notifications/{id}/read\"]\n  C --> H[\"Đọc tất cả\"]\n  H --> I[\"Optimistic + POST /notifications/read-all\"]\n  G --> J{\"Lỗi?\"}\n  I --> J\n  J -- 401 --> K[\"clearSession → /login\"]\n  J -- Khác --> L[\"Tải lại danh sách từ server\"]","flowchart LR\n  A[\"/profile\"] --> B[\"SessionContext.profile — từ GET /users/me\"]\n  B --> C[\"Tên, số điện thoại, email\"]\n  B --> D[\"Chip KYC, trạng thái, hạng tier\"]\n  B --> E[\"Link /security, /login-history, /settings\"]\n  B -.-> F[\"Lỗi tải → empty state + thử lại\"]","flowchart TD\n  A[\"/security hoặc /login-history\"] --> B[\"SessionContext.profile\"]\n  A --> C[\"localStorage nova.login_history\"]\n  B --> D[\"KYC, trạng thái tài khoản, hạng\"]\n  C --> E[\"Thiết bị, trình duyệt, mode, thời gian\"]\n  C --> F[\"isPersistentSession()\"]\n  F --> G[\"Phiên hiện tại: ghi nhớ hoặc tạm\"]\n  D --> H[\"Đăng xuất → revoke + clear → /login\"]\n  E --> I[\"Xoá lịch sử trên thiết bị\"]\n  D --> J[\"Hotline đổi mật khẩu / mở khoá\"]\n  Note[\"Lịch sử đăng nhập không lưu trên server\"]\n  C -.-> Note","flowchart TD\n  A[\"/settings\"] --> B[\"nova.show_balance trong localStorage\"]\n  B --> C[\"Bật/tắt hiện số dư toàn app qua SessionContext\"]\n  A --> D[\"Ngôn ngữ và tiền tệ — chỉ hiển thị\"]\n  A --> E[\"Xoá dữ liệu trên thiết bị\"]\n  E --> F[\"clearLoginHistory() + xoá nova.notifications.read\"]\n  A --> G[\"Đăng xuất khỏi thiết bị\"]","flowchart LR\n  A[\"/cards\"] --> B[\"Không gọi API\"]\n  B --> C[\"Empty state: chưa phát hành thẻ\"]\n  C --> D[\"Hotline 1900 8888\"]\n  C --> E[\"Link /accounts\"]","flowchart TD\n  A[\"POST /internal/v1/evaluations\"] --> B{\"User/SĐT trong blocklist?\"}\n  B -- Có --> X1[\"BLOCK: blocked_recipient\"]\n  B -- Không --> C{\"Người nhận ACTIVE?\"}\n  C -- Không --> X2[\"BLOCK: recipient_not_active\"]\n  C -- Có --> D{\"Số tiền > 200 triệu?\"}\n  D -- Có --> X3[\"BLOCK: amount_above_block_limit\"]\n  D -- Không --> E{\"Đã 5 giao dịch trong 10 phút?\"}\n  E -- Có --> X4[\"BLOCK: velocity_exceeded\"]\n  E -- Không --> F{\"Đã 5 người nhận trong 24 giờ?\"}\n  F -- Có --> X5[\"BLOCK: fan_out_detected\"]\n  F -- Không --> G[\"Chấm điểm mềm\"]\n  G --> G1[\"high_amount > 50 triệu: +40\"]\n  G --> G2[\"new_recipient_high_amount > 20 triệu: +25\"]\n  G --> G3[\"new_account_high_amount — tài khoản \u003c 7 ngày, > 10 triệu: +20\"]\n  G --> G4[\"unusual_hour 23h–5h > 30 triệu: +15\"]\n  G1 --> H{\"Có lý do nào?\"}\n  G2 --> H\n  G3 --> H\n  G4 --> H\n  H -- Không --> P[\"PASS, score 5\"]\n  H -- Có --> Q[\"FLAG, score 5 + điểm cộng, tối đa 95\"]","flowchart LR\n  A[\"wallet_db.ledger_entries\"] --> B[\"GET /api/v1/transactions\"]\n  B --> C[\"Mỗi dòng = một bút toán\"]\n  C --> D[\"direction + balance_after\"]\n  C --> E[\"transfer_id NULL → DEPOSIT, đối tác NOVA BANK\"]\n  B --> F[\"totals: incoming, outgoing\"]\n  B --> G[\"openingBalance: tổng trước mốc from\"]\n  B --> H[\"closingBalance = opening + vào − ra\"]\n  F --> I[\"UI sao kê đối soát\"]\n  G --> I\n  H --> I\n  D --> J[\"UI hiển thị số dư sau từng dòng\"]"]</script>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs'
+
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: 'base',
+    themeVariables: {
+      fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+      primaryColor: '#e6f4f1',
+      primaryTextColor: '#16211f',
+      primaryBorderColor: '#0f766e',
+      lineColor: '#5c6b68',
+      secondaryColor: '#f4f7f6',
+      tertiaryColor: '#ffffff',
+      noteBkgColor: '#fff7e6',
+      noteBorderColor: '#d9b26a',
+      noteTextColor: '#4a3a16',
+      actorBkg: '#e6f4f1',
+      actorBorder: '#0f766e',
+      signalColor: '#16211f',
+      labelBackground: '#ffffff',
+    },
+    flowchart: { htmlLabels: true, curve: 'basis', padding: 12 },
+    sequence: { useMaxWidth: true, wrap: true, width: 160 },
+  })
+
+  const sources = JSON.parse(document.getElementById('diagram-sources').textContent)
+  const status = document.getElementById('status')
+  const failures = []
+
+  // Sequential rendering keeps every SVG id unique; parallel runs can collide.
+  for (let index = 0; index < sources.length; index += 1) {
+    const container = document.getElementById('diagram-' + index)
+    try {
+      const { svg } = await mermaid.render('nova-diagram-' + index, sources[index])
+      container.innerHTML = svg
+    } catch (error) {
+      failures.push({ index, message: String(error?.message ?? error) })
+      container.classList.add('canvas--error')
+      container.textContent = 'Lỗi cú pháp sơ đồ ' + index + ': ' + (error?.message ?? error)
+      console.error('Diagram ' + index + ' failed', error)
+    }
+  }
+
+  status.textContent = failures.length
+    ? `Render ${sources.length - failures.length}/${sources.length} sơ đồ — ${failures.length} lỗi (xem khung đỏ).`
+    : `Đã render đủ ${sources.length}/${sources.length} sơ đồ.`
+  status.dataset.error = failures.length ? 'true' : 'false'
+</script>
+</body>
+</html>
