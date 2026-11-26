@@ -1,0 +1,44 @@
+server:
+  port: ${SERVER_PORT:8083}
+  shutdown: graceful
+
+spring:
+  application:
+    name: fraud-service
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+nova:
+  fraud:
+    internal-token: ${INTERNAL_TOKEN:dev-internal-token}
+    block-amount-threshold: 200000000
+    flag-amount-threshold: 50000000
+    new-recipient-flag-amount: 20000000
+    night-flag-amount: 30000000
+    new-account-flag-amount: 10000000
+    new-account-days: 7
+    block-transfers-last-10-minutes: 5
+    block-distinct-recipients-24h: 5
+    night-start-hour: 23
+    night-end-hour: 5
+    zone: Asia/Ho_Chi_Minh
+    blocked-phones: []
+    blocked-user-ids: []
+
+logging:
+  level:
+    com.novabank: INFO

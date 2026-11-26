@@ -38,7 +38,8 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
-                        .pathMatchers("/api/v1/auth/**", "/actuator/health/**", "/actuator/info").permitAll()
+                        .pathMatchers("/api/v1/auth/**", "/actuator/health/**", "/actuator/info",
+                                "/actuator/prometheus").permitAll()
                         .pathMatchers("/internal/**", "/.well-known/**").denyAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2

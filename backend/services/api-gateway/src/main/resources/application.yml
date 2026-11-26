@@ -26,6 +26,10 @@ spring:
               uri: ${IDENTITY_URI:http://localhost:8081}
               predicates:
                 - Path=/api/v1/users/**
+            - id: notifications
+              uri: ${NOTIFICATION_URI:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/notifications/**
             - id: wallet-core
               uri: ${WALLET_URI:http://localhost:8082}
               predicates:
@@ -35,11 +39,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,gateway
+        include: health,info,metrics,gateway,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 nova:
   gateway:
@@ -47,6 +57,10 @@ nova:
     cors-origins:
       - http://localhost:3000
       - http://localhost:3002
+    rate-limit:
+      enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
+      auth-limit: ${AUTH_RATE_LIMIT:10}
+      auth-window: 1m
 
 logging:
   level:

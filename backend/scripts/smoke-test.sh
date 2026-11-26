@@ -54,7 +54,10 @@ echo "==> Health"
 check "identity" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/actuator/health)"
 check "fraud" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8083/actuator/health)"
 check "wallet" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8082/actuator/health)"
+check "notification" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8084/actuator/health)"
 check "gateway" 200 "$(curl -s -o /dev/null -w '%{http_code}' "${GATEWAY}/actuator/health")"
+check "identity metrics" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/actuator/prometheus)"
+check "wallet metrics" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8082/actuator/prometheus)"
 
 echo "==> Register sender ${SENDER_PHONE} and recipient ${RECIPIENT_PHONE}"
 post_json "${GATEWAY}/api/v1/auth/register" "$(jq -n \
@@ -173,11 +176,31 @@ check "spending" 200 "$(curl -s -o /dev/null -w '%{http_code}' "${GATEWAY}/api/v
 check "recipient sees incoming" 200 "$(curl -s -o /dev/null -w '%{http_code}' "${GATEWAY}/api/v1/transfers?limit=1" \
   -H "Authorization: Bearer ${RECIPIENT_TOKEN}")"
 
-echo "==> Security boundaries"
+echo "==> Notifications (Kafka consumer)"
+NOTIFICATIONS=""
+for attempt in $(seq 1 20); do
+  NOTIFICATIONS="$(curl -s "${GATEWAY}/api/v1/notifications?limit=20" -H "Authorization: Bearer ${RECIPIENT_TOKEN}")"
+  if [ "$(printf '%s' "$NOTIFICATIONS" | jq -r '.count >= 2')" = "true" ]; then
+    break
+  fi
+  sleep 0.5
+done
+check "recipient notifications" "true" "$(printf '%s' "$NOTIFICATIONS" | jq -r '.count >= 2')"
+check "incoming notification" "INCOMING" "$(printf '%s' "$NOTIFICATIONS" | jq -r '.items[0].direction')"
+check "notification amount" "true" "$(printf '%s' "$NOTIFICATIONS" | jq -r '[.items[].amount] | index(1000000) != null')"
+check "unread count" "true" "$(printf '%s' "$NOTIFICATIONS" | jq -r '.unreadCount >= 1')"
+check "mark all read" 204 "$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+  "${GATEWAY}/api/v1/notifications/read-all" -H "Authorization: Bearer ${RECIPIENT_TOKEN}")"
+check "unread cleared" 0 "$(curl -s "${GATEWAY}/api/v1/notifications" \
+  -H "Authorization: Bearer ${RECIPIENT_TOKEN}" | jq -r '.unreadCount')"
+
+ echo "==> Security boundaries"
 check "gateway blocks /internal" 403 "$(curl -s -o /dev/null -w '%{http_code}' \
   "${GATEWAY}/internal/v1/users/by-phone/${RECIPIENT_PHONE}" -H "Authorization: Bearer ${SENDER_TOKEN}")"
 check "wallet rejects direct call" 401 "$(curl -s -o /dev/null -w '%{http_code}' \
   "${WALLET}/api/v1/wallets" -H "X-User-Id: ${SENDER_ID}")"
+check "notification rejects direct call" 401 "$(curl -s -o /dev/null -w '%{http_code}' \
+  http://localhost:8084/api/v1/notifications -H "X-User-Id: ${SENDER_ID}")"
 check "no token" 401 "$(curl -s -o /dev/null -w '%{http_code}' "${GATEWAY}/api/v1/wallets")"
 
 echo

@@ -41,7 +41,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/**",
                                 "/.well-known/jwks.json",
                                 "/actuator/health/**",
-                                "/actuator/info")
+                                "/actuator/info",
+                                "/actuator/prometheus")
                         .permitAll()
                         .requestMatchers("/internal/**").permitAll()
                         .anyRequest().authenticated())

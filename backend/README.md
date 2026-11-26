@@ -7,13 +7,15 @@ Spring Boot microservices for Nova Bank, built to the transfer sequence in
 
 | Module | Port | Purpose |
 |---|---|---|
-| `api-gateway` | 8080 | JWT verification, routing, identity headers, CORS |
+| `api-gateway` | 8080 | JWT verification, routing, identity headers, CORS, auth rate limit |
 | `identity-service` | 8081 | users, auth, RS256 JWTs, JWKS, internal lookups |
 | `wallet-core` | 8082 | wallets, transfers, ledger, idempotency, outbox |
 | `fraud-service` | 8083 | rule-based fraud decisions |
+| `notification-service` | 8084 | Kafka consumer, per-user notifications, read state |
 
-Infrastructure: PostgreSQL 16 on host port **5434** (databases `identity_db`, `wallet_db`),
-Kafka on **9092** with topic `wallet.transfer-completed.v1`.
+Infrastructure: PostgreSQL 16 on host port **5434** (databases `identity_db`, `wallet_db`,
+`notification_db`), Kafka on **9092** with topic `wallet.transfer-completed.v1` and its
+`-dlt` dead-letter topic.
 
 ## Quick start
 
@@ -21,7 +23,7 @@ Prerequisites: JDK 21, Docker, and the Maven wrapper (included — no global Mav
 
 ```bash
 cd backend
-./scripts/dev.sh          # Postgres + Kafka + all four services
+./scripts/dev.sh          # Postgres + Kafka + all five services
 ```
 
 Then, in the repo root:
@@ -33,14 +35,25 @@ npm run dev               # http://localhost:3002
 
 Demo login: **0901000001 / Nova@123456** (also 0901000002, 0901000003).
 The gateway also accepts registration of new users; new wallets are provisioned on first use.
+If Postgres already has a volume from an older run, create the new database once:
+
+```bash
+docker compose -f infra/compose.yaml exec postgres \
+  psql -U novabank -d postgres -c 'CREATE DATABASE notification_db OWNER novabank'
+```
 
 Check everything:
 
 ```bash
 cd backend
-./scripts/smoke-test.sh   # 39 assertions through the gateway
-./mvnw test               # unit tests: fraud rules, transfer saga, JWT
+./scripts/smoke-test.sh   # end-to-end assertions through the gateway, including notifications
+./mvnw test               # unit + ArchUnit; Testcontainers transfer tests run when Docker is up
 ```
+
+The transfer test (`TransferConcurrencyTest`) starts PostgreSQL 16 with Testcontainers and proves
+that two concurrent debits cannot overdraw, an idempotency replay does not move money twice, and
+the outbox carries the fields the notification consumer needs. It is skipped when Docker is
+unavailable.
 
 Stop services (`--infra` stops Postgres/Kafka too; data stays in the named volume):
 
@@ -68,8 +81,9 @@ statement reconcile with the wallet total. `GET /api/v1/transactions/{id}` is ow
 docker compose -f infra/compose.yaml up -d
 ./mvnw -pl services/identity-service spring-boot:run
 ./mvnw -pl services/fraud-service    spring-boot:run
-./mvnw -pl services/wallet-core      spring-boot:run
-./mvnw -pl services/api-gateway      spring-boot:run
+./mvnw -pl services/wallet-core        spring-boot:run
+./mvnw -pl services/notification-service spring-boot:run
+./mvnw -pl services/api-gateway        spring-boot:run
 ```
 
 Build everything:
@@ -84,15 +98,16 @@ All defaults work locally; override with environment variables:
 
 | Variable | Default | Used by |
 |---|---|---|
-| `DB_HOST` / `DB_PORT` | `localhost` / `5434` | identity, wallet |
-| `DB_USER` / `DB_PASSWORD` | `novabank` / `novabank` | identity, wallet |
-| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | wallet-core |
+| `DB_HOST` / `DB_PORT` | `localhost` / `5434` | identity, wallet, notification |
+| `DB_USER` / `DB_PASSWORD` | `novabank` / `novabank` | identity, wallet, notification |
+| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | wallet-core, notification |
 | `IDENTITY_URL` | `http://localhost:8081` | wallet-core |
 | `FRAUD_URL` | `http://localhost:8083` | wallet-core |
-| `IDENTITY_URI` / `WALLET_URI` | `http://localhost:8081` / `:8082` | gateway |
+| `IDENTITY_URI` / `WALLET_URI` / `NOTIFICATION_URI` | `:8081` / `:8082` / `:8084` | gateway |
 | `IDENTITY_JWKS_URI` | `http://localhost:8081/.well-known/jwks.json` | gateway |
 | `INTERNAL_TOKEN` | `dev-internal-token` | identity, fraud, wallet |
-| `GATEWAY_TOKEN` | `dev-gateway-token` | gateway, wallet |
+| `GATEWAY_TOKEN` | `dev-gateway-token` | gateway, wallet, notification |
+| `AUTH_RATE_LIMIT` / `AUTH_RATE_LIMIT_ENABLED` | `10` per minute / `true` | gateway |
 | `DEMO_SEED` | `true` | identity, wallet |
 
 Wallet tuning (`services/wallet-core/src/main/resources/application.yml`):
@@ -116,7 +131,39 @@ Content-Type: application/json
 - Successful transfers write two ledger entries and a `wallet.transfer-completed.v1` Kafka
   event via the transactional outbox.
 
+## Notifications
+
+The notification service consumes the transfer event, stores one notification for the sender and
+one for the recipient in `notification_db`, and exposes:
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/v1/notifications?limit=` | newest first, `unreadCount` included |
+| POST | `/api/v1/notifications/{id}/read` | idempotent, owner-checked |
+| POST | `/api/v1/notifications/read-all` | marks every unread row |
+
+`processed_events(event_id, consumer_group)` makes the consumer idempotent: the marker and the
+notification rows commit in one transaction. Failed records are retried three times, then sent to
+`wallet.transfer-completed.v1-dlt`.
+
+## Observability
+
+Every service exposes `/actuator/prometheus`. Start Prometheus and Grafana with:
+
+```bash
+cd backend
+./scripts/dev.sh --observability
+# Grafana http://localhost:3005 (admin/admin), dashboard "Nova Bank — Edge & Services"
+```
+
+Grafana is provisioned with request rate, p95 latency, 5xx, 429 rate-limit hits, JVM heap and
+Hikari panels. Prometheus scrapes the host services through `host.docker.internal`.
+
+The gateway limits `/api/v1/auth/**` to `AUTH_RATE_LIMIT` requests per minute per client address
+and returns `429 rate_limited` with `Retry-After`. The bucket is per gateway instance; a Redis
+limiter is the next step if the gateway is scaled out.
+
 ## Not implemented (deliberately)
 
-Service discovery, mTLS, rate limiting, KMS-backed keys, and a BFF cookie session. See
+Service discovery, mTLS, KMS-backed keys, a BFF cookie session, and statement PDF export. See
 `docs/system-architecture.md` for the reasoning and production checklist.

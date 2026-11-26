@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: Nova Bank
+    orgId: 1
+    folder: Nova Bank
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

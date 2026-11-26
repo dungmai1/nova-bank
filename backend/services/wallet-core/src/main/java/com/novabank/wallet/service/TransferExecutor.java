@@ -122,24 +122,31 @@ public class TransferExecutor {
                 "WalletTransfer",
                 transferId,
                 properties.kafkaTopic(),
-                payload(eventId, transfer),
+                payload(eventId, transfer, entries.get(0).getId(), entries.get(1).getId()),
                 now));
 
         idempotency.complete(command.senderUserId(), command.idempotencyKey(), transferId, 201);
         return new Result(transfer, entries.get(0).getId());
     }
 
-    private String payload(UUID eventId, Transfer transfer) {
+    private String payload(UUID eventId, Transfer transfer, long senderTransactionId,
+                           long recipientTransactionId) {
         Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("schemaVersion", 1);
         payload.put("eventId", eventId.toString());
         payload.put("eventType", properties.kafkaTopic());
         payload.put("occurredAt", transfer.getCompletedAt().toString());
         payload.put("transferId", transfer.getId().toString());
         payload.put("reference", transfer.getReference());
         payload.put("senderUserId", transfer.getSenderUserId().toString());
+        payload.put("senderName", transfer.getSenderName());
         payload.put("recipientUserId", transfer.getRecipientUserId().toString());
+        payload.put("recipientName", transfer.getRecipientName());
+        payload.put("senderTransactionId", String.valueOf(senderTransactionId));
+        payload.put("recipientTransactionId", String.valueOf(recipientTransactionId));
         payload.put("amount", transfer.getAmount().toPlainString());
         payload.put("currency", transfer.getCurrency());
+        payload.put("note", transfer.getNote());
         payload.put("status", transfer.getStatus().name());
         payload.put("flagged", transfer.isFlagged());
         payload.put("fraudDecision", transfer.getFraudDecision());
