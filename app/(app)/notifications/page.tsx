@@ -5,42 +5,16 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, Bell, CheckCheck, Shield } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
-import { useSession } from '@/components/app/session'
-import { api, clearSession, type TransactionItem } from '@/lib/api'
+import { api, clearSession, type NotificationItem } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
 import { formatDateTime, formatVnd } from '@/lib/format'
 
-const READ_KEY = 'nova.notifications.read'
-
-type Filter = 'all' | 'transactions' | 'security'
-
-interface NotificationItem {
-  id: string
-  kind: 'transaction' | 'security'
-  title: string
-  text: string
-  at?: string
-  href?: string
-  amount?: number
-  incoming?: boolean
-}
-
-function readNotificationIds(): string[] {
-  if (typeof window === 'undefined') return []
-  try {
-    const raw = window.localStorage.getItem(READ_KEY)
-    const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
+type Filter = 'all' | 'TRANSACTION' | 'SECURITY'
 
 export default function NotificationsPage() {
   const router = useRouter()
-  const { profile } = useSession()
-  const [transfers, setTransfers] = useState<TransactionItem[] | undefined>()
-  const [readIds, setReadIds] = useState<string[]>([])
+  const [items, setItems] = useState<NotificationItem[]>([])
+  const [unread, setUnread] = useState(0)
   const [filter, setFilter] = useState<Filter>('all')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -48,10 +22,10 @@ export default function NotificationsPage() {
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    setReadIds(readNotificationIds())
     try {
-      const response = await api.transactions({ limit: 20 })
-      setTransfers(response.items)
+      const response = await api.notifications()
+      setItems(response.items)
+      setUnread(response.unreadCount)
     } catch (err) {
       if (isAuthError(err)) {
         clearSession()
@@ -68,52 +42,47 @@ export default function NotificationsPage() {
     load()
   }, [load])
 
-  const items = useMemo<NotificationItem[]>(() => {
-    const transactionItems = (transfers ?? []).map((transfer) => {
-      const incoming = transfer.direction === 'INCOMING'
-      return {
-        id: `transfer:${transfer.id}`,
-        kind: 'transaction' as const,
-        title: transfer.description,
-        text: transfer.note || 'Giao dịch chuyển khoản',
-        at: transfer.completedAt,
-        href: `/transactions/${transfer.id}`,
-        amount: Number(transfer.amount),
-        incoming,
+  const visible = useMemo(
+    () => items.filter((item) => filter === 'all' || item.kind === filter),
+    [items, filter],
+  )
+
+  const markRead = async (item: NotificationItem) => {
+    if (item.readAt) return
+    const readAt = new Date().toISOString()
+    setItems((current) =>
+      current.map((entry) => (entry.id === item.id ? { ...entry, readAt } : entry)),
+    )
+    setUnread((current) => Math.max(0, current - 1))
+    try {
+      await api.markNotificationRead(item.id)
+    } catch (err) {
+      if (isAuthError(err)) {
+        clearSession()
+        router.replace('/login')
+        return
       }
-    })
-    const securityItems: NotificationItem[] = profile
-      ? [
-          {
-            id: 'security:current',
-            kind: 'security',
-            title: 'Phiên đăng nhập hiện tại',
-            text: `${profile.phone}, hạng ${profile.tier}.`,
-            href: '/security',
-          },
-        ]
-      : []
-    return [...transactionItems, ...securityItems].sort((a, b) => {
-      if (!a.at) return 1
-      if (!b.at) return -1
-      return new Date(b.at).getTime() - new Date(a.at).getTime()
-    })
-  }, [transfers, profile])
-
-  const visible = items.filter((item) => filter === 'all' || item.kind === filter)
-  const unread = items.filter((item) => !readIds.includes(item.id)).length
-
-  const markRead = (id: string) => {
-    if (readIds.includes(id)) return
-    const next = [...readIds, id]
-    setReadIds(next)
-    window.localStorage.setItem(READ_KEY, JSON.stringify(next))
+      await load()
+    }
   }
 
-  const markAllRead = () => {
-    const next = Array.from(new Set([...readIds, ...items.map((item) => item.id)]))
-    setReadIds(next)
-    window.localStorage.setItem(READ_KEY, JSON.stringify(next))
+  const markAllRead = async () => {
+    if (unread === 0) return
+    const readAt = new Date().toISOString()
+    setItems((current) =>
+      current.map((entry) => (entry.readAt ? entry : { ...entry, readAt })),
+    )
+    setUnread(0)
+    try {
+      await api.markAllNotificationsRead()
+    } catch (err) {
+      if (isAuthError(err)) {
+        clearSession()
+        router.replace('/login')
+        return
+      }
+      await load()
+    }
   }
 
   return (
@@ -122,7 +91,12 @@ export default function NotificationsPage() {
         title="Thông báo"
         description={unread > 0 ? `${unread} thông báo chưa đọc.` : 'Bạn đã xem hết thông báo.'}
         actions={
-          <button type="button" className="btn btn--quiet" onClick={markAllRead} disabled={unread === 0}>
+          <button
+            type="button"
+            className="btn btn--quiet"
+            onClick={() => void markAllRead()}
+            disabled={unread === 0}
+          >
             <CheckCheck size={15} aria-hidden />
             Đánh dấu tất cả đã đọc
           </button>
@@ -147,8 +121,8 @@ export default function NotificationsPage() {
           {(
             [
               ['all', 'Tất cả'],
-              ['transactions', 'Giao dịch'],
-              ['security', 'Bảo mật'],
+              ['TRANSACTION', 'Giao dịch'],
+              ['SECURITY', 'Bảo mật'],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -184,16 +158,23 @@ export default function NotificationsPage() {
       ) : (
         <div className="notification-list">
           {visible.map((item) => {
-            const isRead = readIds.includes(item.id)
+            const isRead = Boolean(item.readAt)
+            const incoming = item.direction === 'INCOMING'
+            const href =
+              item.kind === 'SECURITY'
+                ? '/security'
+                : item.transactionId
+                  ? `/transactions/${item.transactionId}`
+                  : '/transactions'
             return (
               <Link
                 key={item.id}
-                href={item.href ?? '/notifications'}
+                href={href}
                 className={`sheet notification${isRead ? '' : ' notification--unread'}`}
-                onClick={() => markRead(item.id)}
+                onClick={() => void markRead(item)}
               >
                 <span className="notification__icon" aria-hidden>
-                  {item.kind === 'security' ? <Shield size={17} /> : <Bell size={17} />}
+                  {item.kind === 'SECURITY' ? <Shield size={17} /> : <Bell size={17} />}
                 </span>
                 <span className="notification__body">
                   <span className="notification__head">
@@ -205,12 +186,12 @@ export default function NotificationsPage() {
                       </>
                     )}
                   </span>
-                  <span className="notification__text">{item.text}</span>
-                  {item.at && <span className="notification__meta">{formatDateTime(item.at)}</span>}
+                  <span className="notification__text">{item.body}</span>
+                  <span className="notification__meta">{formatDateTime(item.createdAt)}</span>
                 </span>
-                {item.amount !== undefined && (
-                  <span className={item.incoming ? 'notification__amount amount--in' : 'notification__amount amount--out'}>
-                    {item.incoming ? '+' : '-'}
+                {item.amount !== null && (
+                  <span className={incoming ? 'notification__amount amount--in' : 'notification__amount amount--out'}>
+                    {incoming ? '+' : '-'}
                     {formatVnd(item.amount)}
                   </span>
                 )}

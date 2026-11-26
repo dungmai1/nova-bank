@@ -116,18 +116,19 @@ export default function DashboardPage() {
   return (
     <>
       <header className="dashboard-head">
-              <div>
-                <h1 className="dashboard-title">Xin chào, {firstName}</h1>
-                <p className="dashboard-sub">
-                  Số điện thoại: {profile?.phone ?? 'đang tải'}. Hạng {profile?.tier ?? 'đang tải'}.
-                </p>
-              </div>
-              {profile && (
-                <div className="dashboard-meta">
-                  <span className="chip chip--neutral">KYC {statusLabel(profile.kycStatus)}</span>
-                  <span className="chip chip--ok">{statusLabel(profile.status)}</span>
-                </div>
-              )}
+        <div className="dashboard-head__main">
+          <p className="dashboard-eyebrow">Tổng quan tài khoản</p>
+          <h1 className="dashboard-title">Xin chào, {firstName}</h1>
+          <p className="dashboard-sub">
+            Số điện thoại {profile?.phone ?? 'đang tải'}. Hạng {profile?.tier ?? 'đang tải'}.
+          </p>
+        </div>
+        {profile && (
+          <div className="dashboard-meta">
+            <span className="chip chip--neutral">KYC {statusLabel(profile.kycStatus)}</span>
+            <span className="chip chip--ok">{statusLabel(profile.status)}</span>
+          </div>
+        )}
       </header>
 
       {error && (
@@ -145,83 +146,85 @@ export default function DashboardPage() {
               </div>
             )}
 
-      <div className="dashboard-grid">
-        <div className="col-8 dashboard-position">
-                <BalanceSummary
-                  showBalance={showBalance}
-                  onToggleBalance={() => setShowBalance(!showBalance)}
-                  wallets={wallets}
-                />
-              </div>
+      <div className="dash-grid">
+        <div className="dash-hero">
+          <BalanceSummary
+            showBalance={showBalance}
+            onToggleBalance={() => setShowBalance(!showBalance)}
+            wallets={wallets}
+          />
+        </div>
 
-              <div className="col-4 dashboard-security">
-                <SecurityStatus />
-              </div>
+        <div className="dash-actions">
+          <QuickActions />
+        </div>
 
-              <div className="col-8 dashboard-ledger">
-                <RecentTransactions
-                  transactions={transactions}
-                  loading={loading && transactions === undefined}
-                />
-              </div>
+        <div className="dash-ledger">
+          <RecentTransactions
+            transactions={transactions}
+            loading={loading && transactions === undefined}
+          />
 
-              <div className="col-4 dashboard-stack">
-                <QuickActions />
+          <section className="note dash-tip" aria-labelledby="tip-title">
+            <Shield size={16} aria-hidden />
+            <div>
+              <h2 id="tip-title" className="note__title">
+                Mẹo bảo mật
+              </h2>
+              <p className="note__text">
+                Không chia sẻ mật khẩu hoặc OTP với bất kỳ ai.
+              </p>
+            </div>
+          </section>
+        </div>
 
-                <section className="sheet" aria-labelledby="notices-title">
-                  <div className="sheet__head">
-                    <h2 id="notices-title" className="sheet__title">
-                      Thông báo gần đây
-                    </h2>
-                    <Link href="/notifications" className="btn btn--text">
-                      Xem tất cả
-                    </Link>
+        <div className="dash-side">
+          <div className="dash-security">
+            <SecurityStatus />
+          </div>
+
+          <section className="sheet dash-notices" aria-labelledby="notices-title">
+            <div className="sheet__head">
+              <h2 id="notices-title" className="sheet__title">
+                Thông báo gần đây
+              </h2>
+              <Link href="/notifications" className="btn btn--text">
+                Xem tất cả
+              </Link>
+            </div>
+            <div className="notice-list">
+              {loading && transactions === undefined ? (
+                [0, 1, 2].map((row) => (
+                  <div className="notice" key={row} aria-hidden>
+                    <span className="skeleton skeleton--pulse skeleton--row" />
+                    <span className="skeleton skeleton--pulse skeleton--line" />
                   </div>
-                  <div className="notice-list">
-                    {loading && transactions === undefined ? (
-                      [0, 1, 2].map((row) => (
-                        <div className="notice" key={row} aria-hidden>
-                          <span className="skeleton skeleton--pulse skeleton--row" />
-                          <span className="skeleton skeleton--pulse skeleton--line" />
-                        </div>
-                      ))
-                    ) : (
-                      <>
-                        <div className="notice">
-                          <p className="notice__title">Giao dịch chuyển khoản</p>
-                          <p className="notice__text">
-                            {firstTransaction
-                              ? `${firstTransaction.description}, ${formatCurrency(firstTransaction.amount)} ₫`
-                              : 'Chưa có giao dịch nào.'}
-                          </p>
-                        </div>
-                        <div className="notice">
-                          <p className="notice__title">Đăng nhập mới</p>
-                          <p className="notice__text">
-                            {profile
-                              ? `${profile.phone}, hạng ${profile.tier}`
-                              : 'Đang tải phiên đăng nhập.'}
-                          </p>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </section>
-
-                <section className="note" aria-labelledby="tip-title">
-                  <Shield size={16} aria-hidden />
-                  <div>
-                    <h2 id="tip-title" className="note__title">
-                      Mẹo bảo mật
-                    </h2>
-                    <p className="note__text">
-                      Không chia sẻ mật khẩu hoặc OTP với bất kỳ ai.
+                ))
+              ) : (
+                <>
+                  <div className="notice">
+                    <p className="notice__title">Giao dịch chuyển khoản</p>
+                    <p className="notice__text">
+                      {firstTransaction
+                        ? `${firstTransaction.description}, ${formatCurrency(firstTransaction.amount)} ₫`
+                        : 'Chưa có giao dịch nào.'}
                     </p>
                   </div>
-                </section>
-              </div>
+                  <div className="notice">
+                    <p className="notice__title">Đăng nhập mới</p>
+                    <p className="notice__text">
+                      {profile
+                        ? `${profile.phone}, hạng ${profile.tier}`
+                        : 'Đang tải phiên đăng nhập.'}
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+        </div>
 
-        <div className="col-12 dashboard-flow">
+        <div className="dash-flow">
           <SpendingChart
             dataByPeriod={chartData}
             loading={loading && chartData === undefined}

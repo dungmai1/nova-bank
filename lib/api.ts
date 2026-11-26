@@ -132,6 +132,28 @@ export interface SpendingResponse {
   currency: string
 }
 
+export interface NotificationItem {
+  id: string
+  kind: 'TRANSACTION' | 'SECURITY'
+  title: string
+  body: string
+  transferId: string | null
+  transactionId: string | null
+  reference: string | null
+  amount: number | null
+  currency: string | null
+  direction: 'INCOMING' | 'OUTGOING' | null
+  counterpartyName: string | null
+  readAt: string | null
+  createdAt: string
+}
+
+export interface NotificationListResponse {
+  items: NotificationItem[]
+  unreadCount: number
+  count: number
+}
+
 export class ApiError extends Error {
   status: number
   code?: string
@@ -342,6 +364,12 @@ export const api = {
   transferById: (id: string) => apiFetch<Transfer>(`/api/v1/transfers/${id}`),
   spending: (range: '7d' | '30d' | '3m' | '12m') =>
     apiFetch<SpendingResponse>(`/api/v1/dashboard/spending?range=${range}`),
+  notifications: (limit = 50) =>
+    apiFetch<NotificationListResponse>(`/api/v1/notifications?limit=${limit}`),
+  markNotificationRead: (id: string) =>
+    apiFetch<void>(`/api/v1/notifications/${id}/read`, { method: 'POST' }),
+  markAllNotificationsRead: () =>
+    apiFetch<void>('/api/v1/notifications/read-all', { method: 'POST' }),
   transfer: (payload: { recipientPhone: string; amount: number; note?: string }, idempotencyKey: string) =>
     apiFetch<Transfer>('/api/v1/transfers', {
       method: 'POST',

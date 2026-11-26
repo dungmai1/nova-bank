@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { AlertCircle, Download, Search, X } from 'lucide-react'
+import { AlertCircle, Check, Download, Search, X } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
 import { api, clearSession, type TransactionItem } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
@@ -303,9 +303,16 @@ function TransactionsContent() {
                       {transaction.type === 'DEPOSIT' && (
                         <span className="chip chip--neutral">Nạp tiền</span>
                       )}
-                      <span className={transaction.status === 'COMPLETED' ? 'chip chip--ok' : 'chip chip--error'}>
-                        {transferStatusLabel(transaction.status)}
-                      </span>
+                      {transaction.status === 'COMPLETED' ? (
+                        <span className="tx-state tx-state--ok">
+                          <Check size={13} aria-hidden />
+                          {transferStatusLabel(transaction.status)}
+                        </span>
+                      ) : (
+                        <span className="chip chip--error">
+                          {transferStatusLabel(transaction.status)}
+                        </span>
+                      )}
                       {transaction.flagged && <span className="chip chip--warn hide-sm">Đã kiểm tra</span>}
                     </td>
                   </tr>

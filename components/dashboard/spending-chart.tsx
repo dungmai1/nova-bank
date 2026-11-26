@@ -1,94 +1,179 @@
 'use client'
 
-import { useState } from 'react'
-import { TrendingUp, TrendingDown } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
-interface ChartData {
+export interface ChartData {
   period: string
   income: number
   expense: number
 }
 
-const chartDataByPeriod = {
-  '7-days': [
-    { period: 'T2', income: 3_000_000, expense: 1_200_000 },
-    { period: 'T3', income: 2_500_000, expense: 1_800_000 },
-    { period: 'T4', income: 4_200_000, expense: 2_100_000 },
-    { period: 'T5', income: 3_800_000, expense: 1_500_000 },
-    { period: 'T6', income: 5_000_000, expense: 2_300_000 },
-    { period: 'T7', income: 3_500_000, expense: 1_900_000 },
-    { period: 'CN', income: 2_800_000, expense: 1_100_000 },
-  ],
-  '30-days': [
-    { period: 'Tuần 1', income: 10_000_000, expense: 4_500_000 },
-    { period: 'Tuần 2', income: 12_500_000, expense: 5_200_000 },
-    { period: 'Tuần 3', income: 11_800_000, expense: 6_100_000 },
-    { period: 'Tuần 4', income: 13_200_000, expense: 5_800_000 },
-  ],
-  '3-months': [
-    { period: 'Tháng 6', income: 45_000_000, expense: 22_000_000 },
-    { period: 'Tháng 7', income: 48_500_000, expense: 24_300_000 },
-    { period: 'Tháng 8', income: 42_000_000, expense: 20_100_000 },
-  ],
-  '12-months': [
-    { period: 'T1', income: 42_000_000, expense: 19_500_000 },
-    { period: 'T2', income: 45_300_000, expense: 21_200_000 },
-    { period: 'T3', income: 48_900_000, expense: 23_400_000 },
-    { period: 'T4', income: 44_500_000, expense: 20_800_000 },
-    { period: 'T5', income: 51_200_000, expense: 25_600_000 },
-    { period: 'T6', income: 45_000_000, expense: 22_000_000 },
-    { period: 'T7', income: 48_500_000, expense: 24_300_000 },
-    { period: 'T8', income: 42_000_000, expense: 20_100_000 },
-    { period: 'T9', income: 46_800_000, expense: 23_200_000 },
-    { period: 'T10', income: 50_100_000, expense: 24_900_000 },
-    { period: 'T11', income: 47_300_000, expense: 22_600_000 },
-    { period: 'T12', income: 43_000_000, expense: 21_300_000 },
-  ],
+type Period = '7-days' | '30-days' | '3-months' | '12-months'
+
+const defaultDataByPeriod: Record<Period, ChartData[]> = {
+  '7-days': [],
+  '30-days': [],
+  '3-months': [],
+  '12-months': [],
 }
 
-export default function SpendingChart() {
-  const [period, setPeriod] = useState<'7-days' | '30-days' | '3-months' | '12-months'>('30-days')
-  const data = chartDataByPeriod[period]
+const periods: Array<{ label: string; value: Period }> = [
+  { label: '7 ngày', value: '7-days' },
+  { label: '30 ngày', value: '30-days' },
+  { label: '3 tháng', value: '3-months' },
+  { label: '12 tháng', value: '12-months' },
+]
 
-  const maxValue = Math.max(
-    ...data.flatMap((d) => [d.income, d.expense])
-  )
+const formatCurrency = (amount: number) =>
+  new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(amount)
 
-  const getBarHeight = (value: number) => {
-    return (value / maxValue) * 100
-  }
+const formatCompact = (amount: number) =>
+  new Intl.NumberFormat('vi-VN', {
+    notation: 'compact',
+    compactDisplay: 'short',
+    maximumFractionDigits: 1,
+  }).format(amount)
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('vi-VN', {
-      notation: 'compact',
-      compactDisplay: 'short',
-    }).format(amount)
-  }
+function FlowChart({ data, compact }: { data: ChartData[]; compact: boolean }) {
+  const WIDTH = compact ? 360 : 720
+  const HEIGHT = compact ? 220 : 240
+  const PAD = compact
+    ? { top: 12, right: 6, bottom: 30, left: 56 }
+    : { top: 18, right: 10, bottom: 36, left: 62 }
+  const TICKS = compact ? 3 : 4
+  const PLOT_WIDTH = WIDTH - PAD.left - PAD.right
+  const PLOT_HEIGHT = HEIGHT - PAD.top - PAD.bottom
 
-  const totalIncome = data.reduce((sum, d) => sum + d.income, 0)
-  const totalExpense = data.reduce((sum, d) => sum + d.expense, 0)
-  const balance = totalIncome - totalExpense
+  const max = Math.max(1, ...data.flatMap((point) => [point.income, point.expense]))
+  const slot = PLOT_WIDTH / Math.max(data.length, 1)
+  const barWidth = Math.min(16, Math.max(7, slot * 0.2))
+  const gap = Math.max(3, barWidth * 0.35)
+  const baseline = PAD.top + PLOT_HEIGHT
+  const labelEvery = data.length > (compact ? 6 : 8) ? 2 : 1
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <h3 className="font-semibold text-base text-gray-900">Dòng tiền</h3>
-        <div className="flex items-center gap-2">
-          {[
-            { label: '7 ngày', value: '7-days' as const },
-            { label: '30 ngày', value: '30-days' as const },
-            { label: '3 tháng', value: '3-months' as const },
-            { label: '12 tháng', value: '12-months' as const },
-          ].map((option) => (
+    <div className="flow-canvas">
+      <svg
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        role="img"
+        aria-labelledby="flow-chart-title flow-chart-desc"
+      >
+        <title id="flow-chart-title">Thu nhập và chi tiêu theo kỳ</title>
+        <desc id="flow-chart-desc">
+          Biểu đồ cột so sánh tiền vào và tiền ra của từng kỳ trong khoảng thời gian đang chọn.
+        </desc>
+
+        {Array.from({ length: TICKS + 1 }, (_, index) => {
+          const value = (max / TICKS) * index
+          const y = baseline - (PLOT_HEIGHT / TICKS) * index
+          return (
+            <g key={index}>
+              <line
+                className="flow-grid"
+                x1={PAD.left}
+                x2={WIDTH - PAD.right}
+                y1={y}
+                y2={y}
+              />
+              <text className="flow-tick" x={PAD.left - 12} y={y + 4} textAnchor="end">
+                {index === 0 ? '0' : formatCompact(value)}
+              </text>
+            </g>
+          )
+        })}
+
+        {data.map((point, index) => {
+          const center = PAD.left + slot * index + slot / 2
+          const incomeHeight = (point.income / max) * PLOT_HEIGHT
+          const expenseHeight = (point.expense / max) * PLOT_HEIGHT
+          return (
+            <g key={`${point.period}-${point.income}-${point.expense}`}>
+              <title>
+                {`${point.period}: thu ${formatCurrency(point.income)} đồng, chi ${formatCurrency(
+                  point.expense,
+                )} đồng`}
+              </title>
+              {point.income > 0 && (
+                <rect
+                  className="flow-rect flow-rect--in"
+                  x={center - barWidth - gap / 2}
+                  y={baseline - incomeHeight}
+                  width={barWidth}
+                  height={incomeHeight}
+                  rx={4}
+                />
+              )}
+              {point.expense > 0 && (
+                <rect
+                  className="flow-rect flow-rect--out"
+                  x={center + gap / 2}
+                  y={baseline - expenseHeight}
+                  width={barWidth}
+                  height={expenseHeight}
+                  rx={4}
+                />
+              )}
+              {index % labelEvery === 0 && (
+                <text className="flow-xlabel" x={center} y={HEIGHT - 10} textAnchor="middle">
+                  {point.period}
+                </text>
+              )}
+            </g>
+          )
+        })}
+
+        <line
+          className="flow-axis"
+          x1={PAD.left}
+          x2={WIDTH - PAD.right}
+          y1={baseline}
+          y2={baseline}
+        />
+      </svg>
+    </div>
+  )
+}
+
+export default function SpendingChart({
+  dataByPeriod = defaultDataByPeriod,
+  loading = false,
+}: {
+  dataByPeriod?: Partial<Record<Period, ChartData[]>>
+  loading?: boolean
+}) {
+  const [period, setPeriod] = useState<Period>('30-days')
+  const [compact, setCompact] = useState(false)
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 40rem)')
+    const sync = () => setCompact(query.matches)
+    sync()
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
+  const data = dataByPeriod[period] ?? defaultDataByPeriod[period]
+  const totalIncome = data.reduce((sum, point) => sum + point.income, 0)
+  const totalExpense = data.reduce((sum, point) => sum + point.expense, 0)
+  const balance = totalIncome - totalExpense
+  const empty = data.length === 0 || data.every((point) => point.income === 0 && point.expense === 0)
+
+  return (
+    <section className="sheet flow-card" aria-labelledby="flow-title">
+      <div className="sheet__head flow-head">
+        <div>
+          <h2 id="flow-title" className="sheet__title">
+            Dòng tiền
+          </h2>
+          <p className="sheet__sub">Tiền vào và tiền ra theo từng kỳ</p>
+        </div>
+        <div className="tabs" role="group" aria-label="Khoảng thời gian dòng tiền">
+          {periods.map((option) => (
             <button
               key={option.value}
+              type="button"
+              className="tab"
+              aria-pressed={period === option.value}
               onClick={() => setPeriod(option.value)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-full transition-all duration-200 ${
-                period === option.value
-                  ? 'bg-[#F15A22] text-white shadow-sm'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
             >
               {option.label}
             </button>
@@ -96,69 +181,64 @@ export default function SpendingChart() {
         </div>
       </div>
 
-      {/* Summary Stats */}
-      <div className="grid grid-cols-3 gap-4 mb-8 pb-6 border-b border-gray-100">
-        <div>
-          <p className="text-xs font-medium text-gray-600 mb-1">Thu nhập</p>
-          <p className="text-xl font-semibold text-emerald-600 flex items-center gap-1">
-            <TrendingUp className="w-4 h-4" />
-            {formatCurrency(totalIncome)}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-gray-600 mb-1">Chi tiêu</p>
-          <p className="text-xl font-semibold text-gray-900 flex items-center gap-1">
-            <TrendingDown className="w-4 h-4" />
-            {formatCurrency(totalExpense)}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs font-medium text-gray-600 mb-1">Tiết kiệm</p>
-          <p className={`text-xl font-semibold flex items-center gap-1 ${
-            balance >= 0 ? 'text-emerald-600' : 'text-red-600'
-          }`}>
-            {balance >= 0 ? '+' : ''}
-            {formatCurrency(balance)}
-          </p>
-        </div>
-      </div>
-
-      {/* Chart */}
-      <div className="space-y-5">
-        {data.map((item) => (
-          <div key={item.period}>
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-sm font-medium text-gray-900">{item.period}</span>
-              <div className="flex items-center gap-4 text-xs">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full"></span>
-                  <span className="text-emerald-700 font-medium">{formatCurrency(item.income)}</span>
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 bg-gray-400 rounded-full"></span>
-                  <span className="text-gray-700 font-medium">{formatCurrency(item.expense)}</span>
-                </span>
+      <div className="sheet__body">
+        {loading ? (
+          <div className="flow-loading" aria-busy="true" aria-label="Đang tải dòng tiền">
+            <div className="skeleton skeleton--pulse flow-loading__summary" />
+            {[0, 1, 2, 3].map((row) => (
+              <div className="skeleton skeleton--pulse skeleton--row" key={row} />
+            ))}
+          </div>
+        ) : empty ? (
+          <div className="empty-row empty-row--roomy">
+            <p className="empty-row__title">Chưa có dòng tiền trong kỳ này.</p>
+            <p>Thu nhập và chi tiêu sẽ xuất hiện sau giao dịch đầu tiên.</p>
+          </div>
+        ) : (
+          <>
+            <div className="flow-summary">
+              <div className="flow-stat">
+                <p className="flow-stat__label">Thu nhập</p>
+                <p className="flow-stat__value flow-stat__value--in">
+                  {formatCurrency(totalIncome)}&nbsp;₫
+                </p>
+              </div>
+              <div className="flow-stat">
+                <p className="flow-stat__label">Chi tiêu</p>
+                <p className="flow-stat__value">{formatCurrency(totalExpense)}&nbsp;₫</p>
+              </div>
+              <div className="flow-stat">
+                <p className="flow-stat__label">Tiết kiệm</p>
+                <p
+                  className={`flow-stat__value ${
+                    balance >= 0 ? 'flow-stat__value--in' : 'flow-stat__value--out'
+                  }`}
+                >
+                  {balance >= 0 ? '+' : '-'}
+                  {formatCurrency(Math.abs(balance))}&nbsp;₫
+                </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 h-6 bg-gray-100 rounded-full overflow-hidden">
-              <div
-                className="bg-emerald-500 h-full transition-all duration-300"
-                style={{ width: `${getBarHeight(item.income)}%` }}
-              ></div>
-              <div
-                className="bg-gray-300 h-full transition-all duration-300"
-                style={{ width: `${getBarHeight(item.expense)}%` }}
-              ></div>
+            <div className="flow-legend" aria-hidden>
+              <span className="flow-legend__item">
+                <span className="flow-swatch flow-swatch--in" />
+                Thu nhập
+              </span>
+              <span className="flow-legend__item">
+                <span className="flow-swatch flow-swatch--out" />
+                Chi tiêu
+              </span>
             </div>
-          </div>
-        ))}
-      </div>
 
-      {/* Footer Note */}
-      <p className="text-xs text-gray-500 mt-6 pt-4 border-t border-gray-100">
-        Dữ liệu này hiển thị tổng thu nhập và chi tiêu trong kỳ. Một số giao dịch có thể chưa được tính
-      </p>
-    </div>
+            <FlowChart data={data} compact={compact} />
+
+            <p className="flow-foot">
+              Tổng thu nhập và chi tiêu trong kỳ. Một số giao dịch có thể chưa được tính.
+            </p>
+          </>
+        )}
+      </div>
+    </section>
   )
 }

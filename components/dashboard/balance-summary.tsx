@@ -1,123 +1,133 @@
-import { Eye, EyeOff } from 'lucide-react'
+'use client'
+
+import { useState } from 'react'
+import dynamic from 'next/dynamic'
+import { Eye, EyeOff, PiggyBank, Wallet as WalletIcon } from 'lucide-react'
+import type { Wallet } from '@/lib/api'
+
+const NovaScene = dynamic(() => import('@/components/three/nova-scene'), { ssr: false })
 
 interface BalanceSummaryProps {
   showBalance: boolean
   onToggleBalance: () => void
+  wallets?: Wallet[]
 }
 
-export default function BalanceSummary({ showBalance, onToggleBalance }: BalanceSummaryProps) {
-  const totalBalance = 128_450_000
-  const accountCount = 2
+const formatCurrency = (amount: number) => new Intl.NumberFormat('vi-VN').format(amount)
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('vi-VN').format(amount)
-  }
+const maskAccount = (id: string) => {
+  const digits = id.replace(/-/g, '').slice(-4).toUpperCase()
+  return `**** ${digits}`
+}
+
+const accountLabel = (type: Wallet['type']) =>
+  type === 'SAVINGS' ? 'Tài khoản tiết kiệm' : 'Tài khoản thanh toán'
+
+export default function BalanceSummary({
+  showBalance,
+  onToggleBalance,
+  wallets,
+}: BalanceSummaryProps) {
+  const [activeIndex, setActiveIndex] = useState(-1)
+  const loading = wallets === undefined
+  const accounts = wallets ?? []
+  const totalBalance = accounts.reduce((sum, wallet) => sum + Number(wallet.balance), 0)
+  const currency = accounts[0]?.currency ?? 'VND'
 
   return (
-    <div className="space-y-4">
-      {/* Main Balance Card */}
-      <div className="bg-gradient-to-br from-[#F15A22] to-[#E84C1A] rounded-2xl p-8 text-white shadow-md">
-        <div className="flex items-start justify-between mb-12">
-          <div className="flex-1">
-            <p className="text-white/60 text-xs uppercase tracking-widest font-medium mb-2">Tổng số dư của bạn</p>
-            <h2 className="text-5xl font-bold tracking-tight">
-              {showBalance ? (
-                <>
-                  {formatCurrency(totalBalance)}
-                  <span className="text-2xl font-medium ml-2">₫</span>
-                </>
-              ) : (
-                <span className="text-3xl">••••••••</span>
-              )}
-            </h2>
-          </div>
+    <section className="board position" aria-labelledby="position-title">
+      <div className="position__main">
+        <div className="position__head">
+          <h2 id="position-title" className="position__label">
+            Tổng số dư của bạn
+          </h2>
           <button
+            type="button"
             onClick={onToggleBalance}
-            className="p-2.5 bg-white/15 hover:bg-white/25 rounded-full transition-all duration-200 flex-shrink-0"
-            title={showBalance ? 'Ẩn số dư' : 'Hiển thị số dư'}
+            className="position__toggle"
+            aria-label={showBalance ? 'Ẩn số dư' : 'Hiển thị số dư'}
+            aria-pressed={!showBalance}
           >
-            {showBalance ? (
-              <Eye className="w-5 h-5" />
-            ) : (
-              <EyeOff className="w-5 h-5" />
-            )}
+            {showBalance ? <Eye size={16} aria-hidden /> : <EyeOff size={16} aria-hidden />}
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-8">
-          <div>
-            <p className="text-white/60 text-xs uppercase tracking-widest font-medium mb-2">Khả dụng</p>
-            <p className="text-2xl font-semibold">
-              {showBalance ? `${formatCurrency(totalBalance)} ₫` : '••••••'}
+        {loading ? (
+          <div className="position__loading" aria-busy="true" aria-label="Đang tải số dư">
+            <div className="skeleton skeleton--dark skeleton--pulse position__skeleton-figure" />
+            <div className="skeleton skeleton--dark position__skeleton-line" />
+          </div>
+        ) : (
+          <>
+            <p className="position__figure">
+              {showBalance ? (
+                <>
+                  {formatCurrency(totalBalance)}
+                  <span className="position__unit">₫</span>
+                </>
+              ) : (
+                '••••••'
+              )}
             </p>
-          </div>
-          <div>
-            <p className="text-white/60 text-xs uppercase tracking-widest font-medium mb-2">Số tài khoản</p>
-            <p className="text-2xl font-semibold">{accountCount}</p>
-          </div>
-        </div>
+            <p className="position__meta">
+              {accounts.length} tài khoản, {currency}
+            </p>
+          </>
+        )}
+
+        <ul className="position__accounts">
+          {loading ? (
+            [0, 1].map((row) => (
+              <li className="position__account" key={row} aria-hidden>
+                <div>
+                  <div className="skeleton skeleton--dark skeleton--pulse position__skeleton-line" />
+                </div>
+                <div className="skeleton skeleton--dark skeleton--pulse position__skeleton-amount" />
+              </li>
+            ))
+          ) : accounts.length === 0 ? (
+            <li className="position__empty">
+              <p>Chưa có tài khoản.</p>
+              <p>Tài khoản thanh toán sẽ xuất hiện sau lần đăng nhập đầu tiên.</p>
+            </li>
+          ) : (
+            accounts.map((account, index) => (
+              <li
+                className={`position__account${activeIndex === index ? ' is-active' : ''}`}
+                key={account.id}
+                onPointerEnter={() => setActiveIndex(index)}
+                onPointerLeave={() => setActiveIndex(-1)}
+              >
+                <span className="position__account-icon" aria-hidden>
+                  {account.type === 'SAVINGS' ? <PiggyBank size={17} /> : <WalletIcon size={17} />}
+                </span>
+                <div className="position__account-body">
+                  <p className="position__account-name">{accountLabel(account.type)}</p>
+                  <p className="position__account-meta">
+                    <span>{maskAccount(account.id)}</span>
+                    <span className="position__account-status">
+                      {account.status === 'ACTIVE' ? 'Đang hoạt động' : account.status}
+                    </span>
+                  </p>
+                </div>
+                <p className="position__account-balance">
+                  {showBalance ? `${formatCurrency(Number(account.balance))} ₫` : '••••'}
+                </p>
+              </li>
+            ))
+          )}
+        </ul>
       </div>
 
-      {/* Account Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-        {/* Current Account */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6 hover:border-gray-300 hover:shadow-sm transition-all duration-200">
-          <div className="flex items-start justify-between mb-5">
-            <div>
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Tài khoản thanh toán
-              </p>
-              <p className="text-lg font-semibold text-gray-900">**** **** 3821</p>
-            </div>
-            <div className="px-2.5 py-1 bg-emerald-50 rounded-full">
-              <span className="text-xs font-medium text-emerald-700">Hoạt động</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <p className="text-xs text-gray-500 mb-1 font-medium">Số dư</p>
-              <p className="text-2xl font-semibold text-gray-900">
-                {showBalance ? `${formatCurrency(85_450_000)} ₫` : '••••••••'}
-              </p>
-            </div>
-            <div className="pt-3 border-t border-gray-100">
-              <p className="text-xs text-gray-500">
-                Tài khoản thanh toán
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Savings Account */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6 hover:border-gray-300 hover:shadow-sm transition-all duration-200">
-          <div className="flex items-start justify-between mb-5">
-            <div>
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-1">
-                Tài khoản tiết kiệm
-              </p>
-              <p className="text-lg font-semibold text-gray-900">**** **** 7192</p>
-            </div>
-            <div className="px-2.5 py-1 bg-emerald-50 rounded-full">
-              <span className="text-xs font-medium text-emerald-700">Hoạt động</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <p className="text-xs text-gray-500 mb-1 font-medium">Số dư</p>
-              <p className="text-2xl font-semibold text-gray-900">
-                {showBalance ? `${formatCurrency(43_000_000)} ₫` : '••••••••'}
-              </p>
-            </div>
-            <div className="pt-3 border-t border-gray-100">
-              <p className="text-xs text-gray-500">
-                Lãi suất: 4.2% / năm
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className="position__visual">
+        {!loading && accounts.length > 0 && (
+          <NovaScene
+            mode="orbit"
+            accounts={accounts.map((account) => ({ value: Number(account.balance) }))}
+            activeIndex={activeIndex}
+          />
+        )}
       </div>
-    </div>
+    </section>
   )
 }

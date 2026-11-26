@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, Download, FileText } from 'lucide-react'
+import { AlertCircle, Check, Download, FileText } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
 import { api, clearSession, type TransactionItem, type TransactionListResponse } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
@@ -162,7 +162,7 @@ export default function StatementsPage() {
           <FileText size={17} aria-hidden />
         </div>
 
-        <table className="ledger">
+        <table className="ledger ledger--statement">
           <caption className="visually-hidden">
             Sao kê giao dịch theo kỳ đã chọn, gồm thời gian, đối tác, nội dung, số tiền và trạng thái.
           </caption>
@@ -212,9 +212,21 @@ export default function StatementsPage() {
                       {incomingTransaction ? '+' : '-'}
                       {formatVnd(transaction.amount)}
                     </td>
-                    <td className="num">{formatVnd(transaction.balanceAfter)}</td>
+                    <td className="num ledger__balance">
+                      <span className="ledger__balance-label">Số dư sau </span>
+                      {formatVnd(transaction.balanceAfter)}
+                    </td>
                     <td className="ledger__status">
-                      <span className="chip chip--ok">{transferStatusLabel(transaction.status)}</span>
+                      {transaction.status === 'COMPLETED' ? (
+                        <span className="tx-state tx-state--ok">
+                          <Check size={13} aria-hidden />
+                          {transferStatusLabel(transaction.status)}
+                        </span>
+                      ) : (
+                        <span className="chip chip--error">
+                          {transferStatusLabel(transaction.status)}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 )

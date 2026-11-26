@@ -1,0 +1,157 @@
+/* Tailwind v4 mặc định cho `dark:` chạy theo máy (prefers-color-scheme), không theo class.
+   Token đổi theo `.dark` mà `dark:` đổi theo máy thì bấm nút Tối trên máy đang sáng ra nửa
+   nọ nửa kia. Dòng này cho `dark:` đi theo class, và `:where` giữ độ ưu tiên bằng 0. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme static {
+  /* Type scale: 16px body, 14px secondary, 12.5px micro */
+  --text-xs: 0.78125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.875rem;
+  --text-3xl: 2.375rem;
+  --text-display-s: 2rem;
+  --text-display: 2.5rem;
+  --text-section: 1.25rem;
+  --text-title: 1.0625rem;
+  --text-lead: 1.0625rem;
+  --text-figure: clamp(2.75rem, 4vw, 3.75rem);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Nova orange on a brighter, cleaner cotton paper */
+  --color-paper: oklch(97.8% 0.006 62);
+  --color-paper-2: oklch(95.2% 0.008 62);
+  --color-paper-3: oklch(92% 0.01 62);
+  --color-ink: oklch(20% 0.014 45);
+  --color-ink-2: oklch(29% 0.013 45);
+  --color-muted: oklch(46% 0.012 50);
+  --color-rule: oklch(89% 0.008 62);
+  --color-rule-2: oklch(81% 0.01 62);
+  --color-accent: oklch(66% 0.196 43);
+  --color-accent-2: oklch(52% 0.185 38);
+  --color-accent-soft: oklch(95.5% 0.035 55);
+  --color-accent-ink: oklch(17% 0.02 40);
+  --color-focus: oklch(52% 0.185 38);
+  --color-board: oklch(21% 0.018 45);
+  --color-board-2: oklch(27% 0.02 45);
+  --color-board-type: oklch(97% 0.006 70);
+  --color-board-muted: oklch(78% 0.01 60);
+  --color-success: oklch(48% 0.12 152);
+  --color-warning: oklch(55% 0.12 70);
+  --color-error: oklch(52% 0.19 27);
+  --color-paid: oklch(54% 0.19 38);
+
+  --font-display: var(--font-nova), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-nova), ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: var(--font-body);
+  --radius-card: 16px;
+  --radius-input: 10px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 2px oklch(20% 0.01 40 / 0.05), 0 16px 40px -32px oklch(20% 0.01 40 / 0.28);
+  --tracking-display: -0.028em;
+  --display-weight: 600;
+}
+
+:root {
+  color-scheme: light;
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+  --container: 1400px;
+  --gutter: 32px;
+  --gap-columns: 24px;
+  --section-gap-s: 120px;
+  --section-gap: 144px;
+  --section-gap-l: 176px;
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+  --rule-hair: 1px;
+  --rail: 232px;
+  --topbar: 72px;
+  --edge-sheet: 0 0 0 1px oklch(20% 0.01 40 / 0.055), 0 1px 2px oklch(20% 0.01 40 / 0.04), 0 18px 40px -30px oklch(20% 0.01 40 / 0.3);
+  --edge-control: inset 0 1px 0 oklch(99% 0.005 80 / 0.35), 0 1px 2px oklch(20% 0.01 35 / 0.12);
+  --cast-control: 3px 3px 8px -6px oklch(20% 0.01 35 / 0.28);
+  --cast-control-lift: 8px 8px 16px -10px oklch(20% 0.01 35 / 0.3);
+  --shadow-drawer: 16px 0 40px -28px oklch(20% 0.01 35 / 0.55);
+  --shadow-menu: 0 12px 32px -16px oklch(20% 0.01 35 / 0.45);
+  --shadow-knob: 0 1px 2px oklch(20% 0.01 35 / 0.2);
+  --color-scrim: oklch(20% 0.01 35 / 0.32);
+}
+
+/* ===== NỀN TỐI: warm graphite, không phải giấy đảo màu =====
+   Cùng hệ giấy ấm của nền sáng (hue 55) nhưng mỗi token khai giá trị riêng: nền tối không
+   phải màu sáng đảo ngược. Đây là chỗ thứ HAI của màu nhấn, cùng `:root` ở trên.
+   Tương phản đo trên --color-paper (19%): ink 16,0 · ink-2 12,5 · muted 7,4 · accent-2 8,9 ·
+   chữ trên accent 6,1 · success 8,5 · error 6,4 · focus 8,2. Mọi cặp chữ đạt AA.
+   Tầng sáng dần theo M21: paper 19 → paper-2 23,5 (1,11:1) → paper-3 27 (1,22:1).
+   Viền là trắng phủ mờ chứ không phải màu đặc, để đặt trên nền trang, sheet hay board đều đúng. */
+.dark {
+  color-scheme: dark;
+
+  --color-paper: oklch(19% 0.008 55);
+  --color-paper-2: oklch(23.5% 0.009 55);
+  --color-paper-3: oklch(27% 0.01 55);
+  --color-ink: oklch(95% 0.006 60);
+  --color-ink-2: oklch(87% 0.007 55);
+  --color-muted: oklch(72% 0.01 50);
+  --color-rule: oklch(96% 0.008 60 / 0.11);
+  --color-rule-2: oklch(96% 0.008 60 / 0.2);
+
+  /* Cam Nova giữ sắc, sáng lên một bậc để làm nền nút và chữ nhấn trên nền tối. */
+  --color-accent: oklch(68% 0.17 45);
+  --color-accent-2: oklch(78% 0.13 55);
+  --color-accent-soft: oklch(31% 0.05 45);
+  --color-accent-ink: oklch(18% 0.015 40);
+  --color-focus: oklch(76% 0.15 50);
+
+  /* Board vẫn là vật thể riêng của màn: sáng hơn nền trang một bậc, ấm hơn, không phải lỗ đen. */
+  --color-board: oklch(26% 0.014 45);
+  --color-board-2: oklch(31% 0.015 45);
+  --color-board-type: oklch(96% 0.008 70);
+  --color-board-muted: oklch(78% 0.01 60);
+
+  /* Màu mang nghĩa sáng lên như bản -400: bản 48–55% trên nền tối chỉ còn 3–4:1. */
+  --color-success: oklch(74% 0.13 155);
+  --color-warning: oklch(78% 0.12 75);
+  --color-error: oklch(70% 0.17 25);
+  --color-paid: oklch(72% 0.15 45);
+
+  /* Bóng đậm hơn hẳn bản sáng: 4% trên nền gần đen là không thấy. Viền vẫn là thứ tách khối. */
+  --shadow-card: 0 1px 2px oklch(0% 0 0 / 0.35), 0 18px 40px -32px oklch(0% 0 0 / 0.9);
+  --edge-sheet: 0 0 0 1px var(--color-rule), 0 1px 2px oklch(0% 0 0 / 0.35), 0 18px 40px -32px oklch(0% 0 0 / 0.9);
+  --edge-control: inset 0 1px 0 oklch(96% 0.008 60 / 0.14), 0 1px 2px oklch(0% 0 0 / 0.5);
+  --cast-control: 3px 3px 10px -6px oklch(0% 0 0 / 0.7);
+  --cast-control-lift: 8px 8px 18px -10px oklch(0% 0 0 / 0.75);
+  --shadow-drawer: 16px 0 40px -26px oklch(0% 0 0 / 0.9);
+  --shadow-menu: 0 12px 32px -14px oklch(0% 0 0 / 0.85);
+  --shadow-knob: 0 1px 2px oklch(0% 0 0 / 0.6);
+  --color-scrim: oklch(0% 0 0 / 0.6);
+}
+
+@media (max-width: 60rem) {
+  :root { --gutter: 24px; --gap-columns: 16px; }
+}
+@media (max-width: 40rem) {
+  :root { --gutter: 16px; }
+}

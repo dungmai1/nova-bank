@@ -1,128 +1,192 @@
-import { Bell, Menu, LogOut, User, Settings, Eye, EyeOff } from 'lucide-react'
-import { useState } from 'react'
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import ThemeToggle from '@/components/app/theme-toggle'
+import {
+  Bell,
+  Eye,
+  EyeOff,
+  History,
+  LogOut,
+  Menu,
+  Search,
+  Settings,
+  User,
+  Workflow,
+} from 'lucide-react'
 
 interface DashboardHeaderProps {
+  menuOpen: boolean
   onMenuClick: () => void
   showBalance: boolean
   onToggleBalance: () => void
+  userName?: string
+  onLogout?: () => void
 }
 
-export default function DashboardHeader({ 
-  onMenuClick, 
-  showBalance, 
-  onToggleBalance 
+export default function DashboardHeader({
+  menuOpen,
+  onMenuClick,
+  showBalance,
+  onToggleBalance,
+  userName = 'Khách hàng',
+  onLogout,
 }: DashboardHeaderProps) {
+  const router = useRouter()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const parts = userName.trim().split(/\s+/)
+  const shortName = parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : userName
+  const initials =
+    parts.length > 1
+      ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+      : userName.slice(0, 2).toUpperCase()
+
+  const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const query = new FormData(event.currentTarget).get('q')
+    const value = typeof query === 'string' ? query.trim() : ''
+    router.push(value ? `/transactions?q=${encodeURIComponent(value)}` : '/transactions')
+  }
+
+  useEffect(() => {
+    if (!userMenuOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setUserMenuOpen(false)
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (!menuRef.current?.contains(target) && !triggerRef.current?.contains(target)) {
+        setUserMenuOpen(false)
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown)
+    menuRef.current
+      ?.querySelector<HTMLElement>('#user-menu-panel a, #user-menu-panel button')
+      ?.focus()
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown)
+      triggerRef.current?.focus()
+    }
+  }, [userMenuOpen])
 
   return (
-    <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between">
-        {/* Left: Logo and Menu */}
-        <div className="flex items-center gap-4">
-          <button
-            onClick={onMenuClick}
-            className="lg:hidden p-2 hover:bg-gray-100 rounded-lg transition-colors duration-200"
-          >
-            <Menu className="w-5 h-5 text-gray-700" />
-          </button>
-          
-          <Link href="/dashboard" className="flex items-center gap-2.5">
-            <div className="w-10 h-10 bg-gradient-to-br from-[#F15A22] to-[#E84C1A] rounded-lg flex items-center justify-center shadow-sm">
-              <span className="text-white font-bold text-sm">NB</span>
-            </div>
-            <div className="hidden sm:block">
-              <p className="font-bold text-gray-900 text-sm">NOVA BANK</p>
-              <p className="text-xs text-gray-500">Internet Banking</p>
-            </div>
-          </Link>
-        </div>
+    <header className="app-topbar">
+      <div className="topbar-brand">
+        <button
+          type="button"
+          onClick={onMenuClick}
+          className="icon-btn topbar-menu"
+          aria-label={menuOpen ? 'Đóng điều hướng' : 'Mở điều hướng'}
+          aria-expanded={menuOpen}
+          aria-controls="app-rail"
+        >
+          <Menu size={18} aria-hidden />
+        </button>
+        <Link href="/dashboard" className="brand" aria-label="NOVA BANK, về trang tổng quan">
+          <span className="brand__mark" aria-hidden>
+            N
+          </span>
+          <span className="brand__text">
+            <span className="brand__name">NOVA BANK</span>
+            <span className="brand__sub">Internet Banking</span>
+          </span>
+        </Link>
+      </div>
 
-        {/* Center: Search */}
-        <div className="hidden md:block flex-1 max-w-xs mx-4">
+      <div className="topbar-actions">
+        <form className="topbar-search" role="search" onSubmit={handleSearch}>
+          <Search size={16} aria-hidden />
+          <label htmlFor="topbar-search" className="visually-hidden">
+            Tìm giao dịch
+          </label>
           <input
-            type="text"
-            placeholder="Tìm kiếm..."
-            className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#F15A22] focus:bg-white transition-all"
+            id="topbar-search"
+            type="search"
+            placeholder="Tìm giao dịch, người nhận..."
+            name="q"
+            autoComplete="off"
           />
-        </div>
+        </form>
 
-        {/* Right: Actions */}
-        <div className="flex items-center gap-2">
-          {/* Notifications */}
-          <button className="relative p-2 hover:bg-gray-100 rounded-lg transition-colors duration-200">
-            <Bell className="w-5 h-5 text-gray-600" />
-            <span className="absolute top-1 right-1 w-2 h-2 bg-[#F15A22] rounded-full"></span>
-          </button>
+        <ThemeToggle />
 
-          {/* Help */}
-          <button className="hidden sm:block p-2 hover:bg-gray-100 rounded-lg transition-colors duration-200">
-            <Settings className="w-5 h-5 text-gray-600" />
-          </button>
+        <button
+          type="button"
+          onClick={onToggleBalance}
+          className="icon-btn"
+          aria-label={showBalance ? 'Ẩn số dư' : 'Hiển thị số dư'}
+          aria-pressed={!showBalance}
+        >
+          {showBalance ? <Eye size={18} aria-hidden /> : <EyeOff size={18} aria-hidden />}
+        </button>
 
-          {/* Balance Toggle */}
+        <Link href="/notifications" className="icon-btn" aria-label="Thông báo">
+          <Bell size={18} aria-hidden />
+        </Link>
+
+        <Link href="/settings" className="icon-btn hide-sm" aria-label="Cài đặt">
+          <Settings size={18} aria-hidden />
+        </Link>
+
+        <div className="user-menu" ref={menuRef}>
           <button
-            onClick={onToggleBalance}
-            className="hidden sm:block p-2 hover:bg-gray-100 rounded-lg transition-colors duration-200"
-            title={showBalance ? 'Ẩn số dư' : 'Hiển thị số dư'}
+            type="button"
+            ref={triggerRef}
+            onClick={() => setUserMenuOpen(!userMenuOpen)}
+            className="user-menu__trigger"
+            aria-expanded={userMenuOpen}
+            aria-controls="user-menu-panel"
           >
-            {showBalance ? (
-              <Eye className="w-5 h-5 text-gray-600" />
-            ) : (
-              <EyeOff className="w-5 h-5 text-gray-600" />
-            )}
+            <span className="avatar" aria-hidden>
+              {initials}
+            </span>
+            <span className="user-menu__name hide-sm">{shortName}</span>
           </button>
 
-          {/* User Menu */}
-          <div className="relative">
-            <button
-              onClick={() => setUserMenuOpen(!userMenuOpen)}
-              className="flex items-center gap-2 p-1.5 hover:bg-gray-100 rounded-lg transition-colors duration-200"
-            >
-              <div className="w-8 h-8 bg-gradient-to-br from-[#F15A22] to-[#E84C1A] rounded-full flex items-center justify-center shadow-sm">
-                <User className="w-4 h-4 text-white" />
+          {userMenuOpen && (
+            <div className="user-menu__panel" id="user-menu-panel">
+              <div className="user-menu__head">
+                <p className="user-menu__full">{userName}</p>
+                <p className="user-menu__meta">NOVA BANK, Internet Banking</p>
               </div>
-              <span className="hidden sm:block text-sm font-medium text-gray-700">Nguyễn M.</span>
-            </button>
-
-            {userMenuOpen && (
-              <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg border border-gray-200 shadow-lg py-1 z-50">
-                <div className="px-4 py-3 border-b border-gray-200">
-                  <p className="text-sm font-semibold text-gray-900">Nguyễn Minh Anh</p>
-                  <p className="text-xs text-gray-500 mt-0.5">ID: 12345678</p>
-                </div>
-                <a
-                  href="#"
-                  className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-                >
-                  Hồ sơ cá nhân
-                </a>
-                <a
-                  href="#"
-                  className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-                >
-                  Bảo mật
-                </a>
-                <a
-                  href="#"
-                  className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-                >
-                  Lịch sử đăng nhập
-                </a>
-                <div className="border-t border-gray-200 mt-1">
-                  <button
-                    onClick={() => {
-                      window.location.href = '/login'
-                    }}
-                    className="w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    Đăng xuất
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+              <Link href="/profile" className="user-menu__item" onClick={() => setUserMenuOpen(false)}>
+                <User size={15} aria-hidden />
+                Hồ sơ cá nhân
+              </Link>
+              <Link href="/security" className="user-menu__item" onClick={() => setUserMenuOpen(false)}>
+                <Settings size={15} aria-hidden />
+                Bảo mật
+              </Link>
+              <Link href="/login-history" className="user-menu__item" onClick={() => setUserMenuOpen(false)}>
+                <History size={15} aria-hidden />
+                Lịch sử đăng nhập
+              </Link>
+              <Link href="/how-it-works" className="user-menu__item" onClick={() => setUserMenuOpen(false)}>
+                <Workflow size={15} aria-hidden />
+                Cách hệ thống chạy
+              </Link>
+              <button
+                type="button"
+                className="user-menu__item user-menu__item--danger"
+                onClick={() => {
+                  if (onLogout) {
+                    onLogout()
+                  } else {
+                    window.location.href = '/login'
+                  }
+                }}
+              >
+                <LogOut size={15} aria-hidden />
+                Đăng xuất
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>

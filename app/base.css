@@ -1,0 +1,59 @@
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scroll-padding-top: var(--space-3xl); }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.55; -webkit-font-smoothing: antialiased; caret-color: var(--color-accent); }
+::selection { background: color-mix(in oklab, var(--color-accent) 22%, transparent); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: var(--display-weight, 700); font-synthesis: none; letter-spacing: var(--tracking-display); line-height: 1.05; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+h1 { max-width: 20ch; font-size: var(--text-display); } h2 { max-width: 30ch; font-size: var(--text-section); } h3 { max-width: 40ch; font-size: var(--text-title); line-height: 1.2; }
+.lead { font-size: var(--text-lead); line-height: 1.45; max-width: 52ch; }
+p { margin: 0; text-wrap: pretty; }
+p:not([class]) { max-width: 65ch; }
+/* ===== THANH CUỘN TỰ ẨN =====
+   Đứng yên thì trong suốt; rê chuột vào vùng cuộn thì hiện mờ; đang cuộn thì đậm hơn
+   (class .is-scrolling). Ẩn bằng MÀU TRONG SUỐT chứ không `scrollbar-width: none`: bề rộng
+   4px vẫn giữ chỗ, nên lúc thanh hiện ra nội dung không bị đẩy ngang. Màu đọc --color-ink
+   nên nền tối tự đảo.
+   Màu thumb đi qua BIẾN --scrollbar-thumb đặt trên chính khung cuộn: Chrome không vẽ lại
+   thumb khi selector :hover nằm trước pseudo thanh cuộn, đổi biến trên phần tử thì vẽ lại ngay.
+   Đặt lại biến trên TỪNG phần tử để khung cha đang rê không truyền xuống khung cuộn con.
+   KHÔNG thêm transition vào rule `*` này: một dòng transition ngoài layer là xoá hết
+   `transition-*` của Tailwind trong app. */
+* { --scrollbar-thumb: transparent; }
+*:hover { --scrollbar-thumb: color-mix(in srgb, var(--color-ink) 16%, transparent); }
+.is-scrolling { --scrollbar-thumb: color-mix(in srgb, var(--color-ink) 28%, transparent); }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--color-ink) 40%, transparent); }
+
+/* Firefox. PHẢI nằm trong @supports: từ Chrome 121, phần tử có scrollbar-width/scrollbar-color
+   là Chrome BỎ QUA toàn bộ ::-webkit-scrollbar và vẽ thanh gốc dày hơn, chiếm chỗ. */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  *:hover { scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent; }
+  .is-scrolling { scrollbar-color: color-mix(in srgb, var(--color-ink) 28%, transparent) transparent; }
+}
+
+/* Ẩn hẳn: chỉ cho hàng chip / tab cuộn ngang, nơi thanh dưới đáy trông như lỗi. */
+.scrollbar-clean { scrollbar-width: none; }
+.scrollbar-clean::-webkit-scrollbar { display: none; }
+
+/* Đổi sang Tối/Sáng thì tắt transition một nhịp, không thì nền trang đổi tức thì còn
+   nút và card chuyển màu 220ms lệch nhịp. Bỏ class ở thế hệ khung hình sau (lib/theme.ts). */
+.theme-flip *,
+.theme-flip *::before,
+.theme-flip *::after { transition: none !important; }
+
+img, video { max-width: 100%; height: auto; display: block; }
+svg { display: block; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; }
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); box-sizing: border-box; }
+.num, .figure, td.num { font-variant-numeric: tabular-nums; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[data-slot] { position: relative; overflow: hidden; background: linear-gradient(160deg, var(--color-paper-2, var(--color-paper)), var(--color-paper-3, var(--color-paper))); }
+[data-slot] > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+[data-slot]:has(> img) > :not(img):not([data-keep]) { display: none !important; }
+@media (prefers-reduced-motion: reduce) { *:not(.keep-motion), *:not(.keep-motion)::before, *:not(.keep-motion)::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
