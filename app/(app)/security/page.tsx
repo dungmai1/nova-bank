@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, CheckCircle, LogOut, Phone, Shield } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
+import { Badge } from '@/components/ui/affect/badge-clean'
 import { useSession } from '@/components/app/session'
 import { isPersistentSession, logout } from '@/lib/api'
 import { formatDateTime, userStatusLabel } from '@/lib/format'
@@ -92,7 +93,7 @@ export default function SecurityPage() {
             <dl className="security-list">
               <div className="security-row">
                 <dt>Phiên hiện tại</dt>
-                <dd>{persistent ? 'Ghi nhớ trên thiết bị này' : 'Chỉ trong phiên trình duyệt'}</dd>
+                <dd><Badge>{persistent ? 'Ghi nhớ trên thiết bị này' : 'Chỉ trong phiên trình duyệt'}</Badge></dd>
               </div>
               <div className="security-row">
                 <dt>Thiết bị gần nhất</dt>

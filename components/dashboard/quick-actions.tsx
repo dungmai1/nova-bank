@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { ArrowUpRight, Download, History, Send, Users, Zap } from 'lucide-react'
+import { ArrowUpRight, Download, History, Send, Users } from 'lucide-react'
+import { Card, CardHeader } from '@/components/ui/affect/card-clean'
 
 const actions = [
   { label: 'Chuyển tiền', href: '/transfers', icon: Send, primary: true },
@@ -10,16 +11,8 @@ const actions = [
 
 export default function QuickActions() {
   return (
-    <section className="sheet quick-card" aria-labelledby="actions-title">
-      <div className="sheet__head">
-        <div>
-          <h2 id="actions-title" className="sheet__title">
-            Thao tác nhanh
-          </h2>
-          <p className="sheet__sub">Bốn việc thường dùng nhất</p>
-        </div>
-        <Zap size={18} aria-hidden className="sheet__head-icon" />
-      </div>
+    <Card as="section" className="quick-card" aria-labelledby="actions-title">
+      <CardHeader titleAs="h2" title={<span id="actions-title">Thao tác nhanh</span>} />
 
       <div className="quick-grid">
         {actions.map((action) => {
@@ -39,6 +32,6 @@ export default function QuickActions() {
           )
         })}
       </div>
-    </section>
+    </Card>
   )
 }

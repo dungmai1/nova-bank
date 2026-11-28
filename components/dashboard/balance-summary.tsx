@@ -1,11 +1,10 @@
 'use client'
 
-import { useState } from 'react'
-import dynamic from 'next/dynamic'
+import { useMemo } from 'react'
 import { Eye, EyeOff, PiggyBank, Wallet as WalletIcon } from 'lucide-react'
+import { Skeleton } from '@/components/ui/affect/skeleton-clean'
+import NovaScene from '@/components/three/nova-scene'
 import type { Wallet } from '@/lib/api'
-
-const NovaScene = dynamic(() => import('@/components/three/nova-scene'), { ssr: false })
 
 interface BalanceSummaryProps {
   showBalance: boolean
@@ -28,11 +27,12 @@ export default function BalanceSummary({
   onToggleBalance,
   wallets,
 }: BalanceSummaryProps) {
-  const [activeIndex, setActiveIndex] = useState(-1)
   const loading = wallets === undefined
   const accounts = wallets ?? []
   const totalBalance = accounts.reduce((sum, wallet) => sum + Number(wallet.balance), 0)
   const currency = accounts[0]?.currency ?? 'VND'
+  const balances = useMemo(() => wallets?.map(({ balance }) => Number(balance)) ?? [], [wallets])
+  const showAllocation = showBalance && balances.some((value) => Number.isFinite(value) && value > 0)
 
   return (
     <section className="board position" aria-labelledby="position-title">
@@ -54,8 +54,8 @@ export default function BalanceSummary({
 
         {loading ? (
           <div className="position__loading" aria-busy="true" aria-label="Đang tải số dư">
-            <div className="skeleton skeleton--dark skeleton--pulse position__skeleton-figure" />
-            <div className="skeleton skeleton--dark position__skeleton-line" />
+            <Skeleton width="62%" height={42} />
+            <Skeleton width="36%" />
           </div>
         ) : (
           <>
@@ -79,10 +79,9 @@ export default function BalanceSummary({
           {loading ? (
             [0, 1].map((row) => (
               <li className="position__account" key={row} aria-hidden>
-                <div>
-                  <div className="skeleton skeleton--dark skeleton--pulse position__skeleton-line" />
-                </div>
-                <div className="skeleton skeleton--dark skeleton--pulse position__skeleton-amount" />
+                <Skeleton width={30} height={30} className="position__account-icon" />
+                <Skeleton width="65%" className="position__account-name" />
+                <Skeleton width="45%" className="position__account-meta" />
               </li>
             ))
           ) : accounts.length === 0 ? (
@@ -91,13 +90,8 @@ export default function BalanceSummary({
               <p>Tài khoản thanh toán sẽ xuất hiện sau lần đăng nhập đầu tiên.</p>
             </li>
           ) : (
-            accounts.map((account, index) => (
-              <li
-                className={`position__account${activeIndex === index ? ' is-active' : ''}`}
-                key={account.id}
-                onPointerEnter={() => setActiveIndex(index)}
-                onPointerLeave={() => setActiveIndex(-1)}
-              >
+            accounts.map((account) => (
+              <li className="position__account" key={account.id}>
                 <span className="position__account-icon" aria-hidden>
                   {account.type === 'SAVINGS' ? <PiggyBank size={17} /> : <WalletIcon size={17} />}
                 </span>
@@ -117,15 +111,17 @@ export default function BalanceSummary({
             ))
           )}
         </ul>
-      </div>
 
-      <div className="position__visual">
-        {!loading && accounts.length > 0 && (
-          <NovaScene
-            mode="orbit"
-            accounts={accounts.map((account) => ({ value: Number(account.balance) }))}
-            activeIndex={activeIndex}
-          />
+        {showAllocation && (
+          <div className="position-allocation">
+            <div>
+              <p className="position-allocation__label">Phân bổ số dư</p>
+              <p className="position-allocation__note">Tỷ trọng các tài khoản có số dư dương</p>
+            </div>
+            <div className="position-allocation__art">
+              <NovaScene mode="orbit" balances={balances} />
+            </div>
+          </div>
         )}
       </div>
     </section>

@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Trash2, ShieldCheck } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
+import EmptyPanel from '@/components/app/empty-panel'
+import { Badge } from '@/components/ui/affect/badge-clean'
 import { isPersistentSession } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import { clearLoginHistory, getLoginHistory, type LoginEvent } from '@/lib/local-history'
@@ -38,7 +40,7 @@ export default function LoginHistoryPage() {
       <section className="sheet session-current" aria-labelledby="current-session-title">
         <div className="sheet__head">
           <h2 id="current-session-title" className="sheet__title">Phiên hiện tại</h2>
-          <span className="chip chip--ok">Đang hoạt động</span>
+          <Badge tone="success" dot>Đang hoạt động</Badge>
         </div>
         <div className="sheet__body">
           <p className="session-current__title">Trình duyệt này</p>
@@ -61,13 +63,11 @@ export default function LoginHistoryPage() {
       </div>
 
       {history.length === 0 ? (
-        <section className="sheet">
-          <div className="empty-row">
-            <ShieldCheck size={20} aria-hidden />
-            <p className="empty-row__title">Chưa có lịch sử trên thiết bị này.</p>
-            <p>Lần đăng nhập tiếp theo sẽ được ghi nhận tại đây. Lịch sử này không được lưu trên máy chủ.</p>
-          </div>
-        </section>
+        <EmptyPanel
+          icon={<ShieldCheck />}
+          title="Chưa có lịch sử trên thiết bị này."
+          text="Lần đăng nhập tiếp theo sẽ được ghi nhận tại đây. Lịch sử này không được lưu trên máy chủ."
+        />
       ) : (
         <ol className="timeline">
           {history.map((event, index) => (

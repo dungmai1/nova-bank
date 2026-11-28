@@ -1,0 +1,139 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .92fr);
+  align-items: stretch;
+  min-height: 100dvh;
+  background: var(--color-canvas);
+}
+
+.panel {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: clamp(36px, 5vw, 76px) var(--gutter);
+}
+
+.formWrap {
+  width: min(100%, 448px);
+  padding: clamp(24px, 3.2vw, 40px);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  box-shadow: var(--edge-sheet);
+}
+
+.brand { width: fit-content; }
+.heading { margin: 27px 0 23px; }
+.heading h1 { font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 600; line-height: 1.2; letter-spacing: -.035em; }
+.heading p { margin-top: 7px; color: var(--color-muted); font-size: 14px; }
+
+.formWrap .field[data-size] { --h: 44px; }
+.formWrap .field :global(.ui-tfc__box) { border: 1px solid var(--color-rule-2); box-shadow: none; }
+.field :global(.ui-tfc__box:focus-within) { outline: 2px solid var(--aui-focus); outline-offset: 2px; }
+.field :global(.ui-tfc__input) { font-size: 16px; }
+
+.formWrap .submit {
+  width: 100%;
+  min-height: 48px;
+  font-size: 15px;
+}
+
+.formWrap .submit[data-loading] { opacity: 1; }
+.formWrap .submit[data-loading] :global(.ui-buttonc__label) { color: inherit; }
+.remember :global(.ui-chkc__row) { align-items: center; min-height: 36px; }
+.demoButton { min-height: 36px; }
+
+.foot {
+  display: grid;
+  gap: 5px;
+  border-top: 1px solid var(--color-rule);
+  margin-top: 20px;
+  padding-top: 15px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.foot a { color: var(--color-accent-2); text-decoration: underline; text-underline-offset: 3px; }
+.foot > a { width: fit-content; }
+
+.intro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-width: 0;
+  padding: clamp(28px, 5vw, 76px);
+  margin: 12px 12px 12px 0;
+  border-radius: var(--radius-card);
+  background: radial-gradient(ellipse at 100% 0%, #364b70, transparent 72%), #202a40;
+  color: #f5f7fc;
+}
+
+.introBody { width: min(100%, 410px); }
+.kicker { color: #b4caff; font-size: 12px; font-weight: 600; letter-spacing: .1em; }
+.intro h2 { margin: 12px 0; max-width: 14ch; font-size: clamp(1.85rem, 4vw, 3.5rem); font-weight: 600; line-height: 1.12; letter-spacing: -.04em; }
+.intro h2 + p { max-width: 40ch; color: #cbd6eb; }
+.art {
+  --art-background: #1b2947;
+  --art-border: #8eafe833;
+  --art-surface: #283850;
+  --art-ink: #edf3ff;
+  --art-muted: #c7d6f2;
+  --art-focus: #a7c5ff;
+  position: relative;
+  overflow: clip;
+  height: clamp(208px, 26vw, 310px);
+  margin-top: 22px;
+  border: 1px solid var(--art-border);
+  border-radius: var(--radius-card);
+  background: var(--art-background);
+}
+.artMedia {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.artMedia[data-visible='false'] { visibility: hidden; }
+.art .artControl {
+  --aui-surface: var(--art-surface);
+  --aui-ink: var(--art-ink);
+  --aui-muted: var(--art-muted);
+  --aui-focus: var(--art-focus);
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  min-height: 40px;
+}
+.artError {
+  position: absolute;
+  inset: 12px auto auto 12px;
+  max-width: calc(100% - 24px);
+  padding: 5px 8px;
+  border-radius: var(--radius-input);
+  color: var(--art-ink);
+  background: var(--art-surface);
+  font-size: 12px;
+}
+.safety { display: flex; align-items: center; gap: 7px; width: min(100%, 410px); margin-top: 24px; color: #cbd6eb; font-size: 12px; }
+
+@media (max-width: 48rem) {
+  .page { grid-template-columns: minmax(0, 1fr); }
+  .panel { padding: 24px var(--gutter) 18px; }
+  .intro { margin: 0 var(--gutter) 20px; }
+  .intro h2 { max-width: 19ch; }
+  .art { height: 190px; }
+  .formWrap .remember { font-size: 13px; }
+  .formWrap :global(.login-forgot) { font-size: 13px; }
+}
+
+@media (pointer: coarse) {
+  .remember :global(.ui-chkc__row), .demoButton { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submit :global(.ui-buttonc__spinner) { animation: none; }
+}

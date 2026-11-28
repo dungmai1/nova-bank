@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, Bell, CheckCheck, Shield } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
+import EmptyPanel from '@/components/app/empty-panel'
+import { Skeleton } from '@/components/ui/affect/skeleton-clean'
 import { api, clearSession, type NotificationItem } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
 import { formatDateTime, formatVnd } from '@/lib/format'
@@ -142,19 +144,17 @@ export default function NotificationsPage() {
         <div className="notification-list" aria-busy="true" aria-label="Đang tải thông báo">
           {[0, 1, 2].map((item) => (
             <div className="sheet notification" key={item}>
-              <span className="skeleton skeleton--pulse skeleton--line" />
-              <span className="skeleton skeleton--pulse skeleton--row" />
+              <Skeleton width={32} height={32} radius={8} />
+              <Skeleton width="70%" />
             </div>
           ))}
         </div>
       ) : visible.length === 0 ? (
-        <section className="sheet">
-          <div className="empty-row">
-            <Bell size={20} aria-hidden />
-            <p className="empty-row__title">Không có thông báo.</p>
-            <p>Thông báo giao dịch và bảo mật sẽ xuất hiện ở đây.</p>
-          </div>
-        </section>
+        <EmptyPanel
+          icon={<Bell />}
+          title="Không có thông báo."
+          text="Thông báo giao dịch và bảo mật sẽ xuất hiện ở đây."
+        />
       ) : (
         <div className="notification-list">
           {visible.map((item) => {

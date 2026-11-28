@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, ArrowRight, Search, Send, Users } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
+import EmptyPanel from '@/components/app/empty-panel'
 import { api, clearSession, type TransactionItem } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
@@ -148,22 +149,16 @@ export default function BeneficiariesPage() {
           ))}
         </div>
       ) : visible.length === 0 ? (
-        <section className="sheet">
-          <div className="empty-row">
-            <Users size={20} aria-hidden />
-            <p className="empty-row__title">
-              {beneficiaries.length === 0 ? 'Chưa có người thụ hưởng.' : 'Không tìm thấy người phù hợp.'}
-            </p>
-            <p>
-              {beneficiaries.length === 0
-                ? 'Người thụ hưởng sẽ xuất hiện sau giao dịch chuyển tiền đầu tiên.'
-                : 'Thử một tên hoặc số điện thoại khác.'}
-            </p>
-            {beneficiaries.length === 0 && (
-              <Link href="/transfers" className="btn btn--quiet">Chuyển tiền</Link>
-            )}
-          </div>
-        </section>
+        <EmptyPanel
+          icon={<Users />}
+          title={beneficiaries.length === 0 ? 'Chưa có người thụ hưởng.' : 'Không tìm thấy người phù hợp.'}
+          text={beneficiaries.length === 0
+            ? 'Người thụ hưởng sẽ xuất hiện sau giao dịch chuyển tiền đầu tiên.'
+            : 'Thử một tên hoặc số điện thoại khác.'}
+          action={beneficiaries.length === 0 && (
+            <Link href="/transfers" className="btn btn--quiet">Chuyển tiền</Link>
+          )}
+        />
       ) : (
         <div className="beneficiary-grid">
           {visible.map((beneficiary) => (

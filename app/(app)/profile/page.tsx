@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { ArrowRight, Shield, Settings, UserRound } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
+import { Badge } from '@/components/ui/affect/badge-clean'
 import { useSession } from '@/components/app/session'
 import { formatDate, maskAccountId, userStatusLabel } from '@/lib/format'
 
@@ -52,13 +53,13 @@ export default function ProfilePage() {
               </div>
             </div>
             <div className="profile-card__chips">
-              <span className={profile.kycStatus === 'VERIFIED' ? 'chip chip--ok' : 'chip chip--warn'}>
+              <Badge tone={profile.kycStatus === 'VERIFIED' ? 'success' : 'warning'} dot>
                 KYC {userStatusLabel(profile.kycStatus)}
-              </span>
-              <span className={profile.status === 'ACTIVE' ? 'chip chip--ok' : 'chip chip--warn'}>
+              </Badge>
+              <Badge tone={profile.status === 'ACTIVE' ? 'success' : 'warning'} dot>
                 {userStatusLabel(profile.status)}
-              </span>
-              <span className="chip chip--neutral">Hạng {profile.tier}</span>
+              </Badge>
+              <Badge>Hạng {profile.tier}</Badge>
             </div>
 
             <dl className="detail-list">

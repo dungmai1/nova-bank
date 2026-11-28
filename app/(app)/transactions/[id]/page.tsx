@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { AlertCircle, ArrowLeft, Check, Copy } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
+import { Badge } from '@/components/ui/affect/badge-clean'
 import { api, clearSession, type TransactionItem } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
 import { formatDateTime, formatVnd, transferStatusLabel } from '@/lib/format'
@@ -88,14 +89,16 @@ export default function TransactionDetailPage() {
         <section className="sheet receipt" aria-labelledby="receipt-title">
           <h2 id="receipt-title" className="visually-hidden">Tóm tắt giao dịch</h2>
           <div className="receipt__top">
-            <span className={transaction.direction === 'INCOMING' ? 'chip chip--ok' : 'chip chip--neutral'}>
+            <Badge tone={transaction.direction === 'INCOMING' ? 'info' : 'neutral'}>
               {transaction.type === 'DEPOSIT'
                 ? 'Nạp tiền'
                 : transaction.direction === 'INCOMING'
                   ? 'Tiền vào'
                   : 'Tiền ra'}
-            </span>
-            <span className="chip chip--ok">{transferStatusLabel(transaction.status)}</span>
+            </Badge>
+            <Badge tone={transaction.status === 'COMPLETED' ? 'success' : 'danger'} dot>
+              {transferStatusLabel(transaction.status)}
+            </Badge>
           </div>
 
           <p className="receipt__amount">

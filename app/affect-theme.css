@@ -1,0 +1,354 @@
+/* Affect UI Clean: shared theme and layout for the Nova workspace. */
+:root {
+  --color-canvas: #f5f6f8;
+  --color-paper: #fff;
+  --color-paper-2: #f2f4f7;
+  --color-paper-3: #e9edf2;
+  --color-ink: #171b25;
+  --color-ink-2: #323948;
+  --color-muted: #586273;
+  --color-rule: #e1e5eb;
+  --color-rule-2: #a6aebc;
+  --color-accent: #253249;
+  --color-accent-ink: #fff;
+  --color-accent-2: #284f9d;
+  --color-accent-soft: #eaf0fc;
+  --color-focus: #3265cb;
+  --color-board: #202a40;
+  --color-board-2: #283650;
+  --color-board-type: #f5f7fc;
+  --color-board-muted: #bac6dd;
+  --color-success: #17643e;
+  --color-warning: #82511a;
+  --color-error: #aa293b;
+  --color-paid: #284f9d;
+  --color-chart-out: #446fc2;
+  --radius-input: 8px;
+  --radius-card: 12px;
+  --topbar: 60px;
+  --rail: 224px;
+  --edge-sheet: 0 0 0 1px var(--color-rule), 0 2px 5px #18264008;
+  --color-scrim: #19223466;
+
+  --aui-font: var(--font-body);
+  --aui-surface: var(--color-paper);
+  --aui-subtle: var(--color-paper-2);
+  --aui-ink: var(--color-ink);
+  --aui-muted: var(--color-muted);
+  --aui-border: var(--color-rule);
+  --aui-border-strong: var(--color-rule-2);
+  --aui-primary: var(--color-accent);
+  --aui-on-primary: var(--color-accent-ink);
+  --aui-focus: var(--color-focus);
+  --aui-info: var(--color-accent-2);
+  --aui-info-soft: var(--color-accent-soft);
+  --aui-success: var(--color-success);
+  --aui-warning: var(--color-warning);
+  --aui-danger: var(--color-error);
+  --aui-radius: var(--radius-input);
+  --aui-radius-lg: var(--radius-card);
+  --aui-shadow-card: var(--edge-sheet);
+}
+
+.dark {
+  --color-canvas: #14161c;
+  --color-paper: #1b1e26;
+  --color-paper-2: #232833;
+  --color-paper-3: #2b3240;
+  --color-ink: #edf1f8;
+  --color-ink-2: #d6deea;
+  --color-muted: #aab5c7;
+  --color-rule: #333b49;
+  --color-rule-2: #627188;
+  --color-accent: #d7e3fa;
+  --color-accent-ink: #172339;
+  --color-accent-2: #abc7ff;
+  --color-accent-soft: #273755;
+  --color-focus: #92b7fd;
+  --color-board: #222c43;
+  --color-board-2: #2a3752;
+  --color-board-type: #f5f7fc;
+  --color-board-muted: #bac6dd;
+  --color-success: #8bdbac;
+  --color-warning: #f1c485;
+  --color-error: #ffa7b1;
+  --color-paid: #abc7ff;
+  --color-chart-out: #76a1f6;
+  --color-scrim: #0b0d14aa;
+}
+
+.app-shell,
+.support-page {
+  background: var(--color-canvas);
+}
+
+.app-topbar,
+.app-rail {
+  background: var(--color-paper);
+  border-color: var(--color-rule);
+}
+
+.app-topbar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.topbar-context {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.brand__mark,
+.avatar {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  border-radius: var(--radius-input);
+  box-shadow: none;
+}
+
+.app-topbar .topbar-search,
+.app-topbar .user-menu__trigger {
+  border-radius: var(--radius-input);
+}
+
+.app-topbar .topbar-search {
+  border-color: var(--color-rule);
+}
+
+.app-rail .rail-brand {
+  align-self: flex-start;
+  margin: 0 0 19px 4px;
+}
+
+.rail-nav {
+  gap: 18px;
+}
+
+.rail-group {
+  display: grid;
+  gap: 3px;
+}
+
+.rail-group .rail-eyebrow {
+  padding: 0 9px 4px;
+  letter-spacing: .06em;
+}
+
+.app-rail .rail-link {
+  min-height: 38px;
+  padding: 8px 9px;
+  border-radius: var(--radius-input);
+  font-size: 13px;
+}
+
+.rail-card {
+  border-radius: var(--radius-input);
+}
+
+.dashboard-main {
+  padding-top: clamp(24px, 3.2vw, 42px);
+}
+
+.dashboard-head {
+  padding-bottom: 19px;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.dashboard-title {
+  font-size: clamp(1.65rem, 2.45vw, 2.25rem);
+  letter-spacing: -.035em;
+}
+
+.dashboard-eyebrow {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.page-heading-extra {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn, .icon-btn, .field, .tab {
+  border-radius: var(--radius-input);
+}
+
+.btn--primary,
+.btn--primary:active {
+  box-shadow: none;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-accent) 88%, var(--color-paper));
+}
+
+.field:focus-visible {
+  border-color: var(--color-focus);
+}
+
+/* Keep labels visible on hydration; loading can still animate its shimmer and spinner. */
+:root .ui-buttonc[data-ready] .ui-buttonc__label,
+:root .ui-buttonc[data-ready] .ui-buttonc__icon {
+  animation: none;
+}
+
+.chip {
+  border-radius: 5px;
+  font-size: 11.5px;
+}
+
+/* Content order also works as the single-column mobile order. */
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+.dash-grid > * {
+  grid-column: auto;
+  order: 0;
+  min-width: 0;
+}
+
+.dash-side {
+  display: grid;
+  gap: 18px;
+}
+
+.dash-tip { order: 0; }
+
+.dash-grid .position {
+  display: block;
+  min-height: 0;
+  padding: clamp(16px, 2.2vw, 26px);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: var(--edge-sheet);
+}
+
+.position__main {
+  --color-board-type: var(--color-ink);
+  --color-board-muted: var(--color-muted);
+  --color-board-2: var(--color-paper-2);
+}
+
+.position__main .position__toggle:focus-visible { outline-color: var(--color-focus); }
+.position__main .position__figure {
+  font-size: clamp(1.7rem, 3vw, 2.6rem);
+  overflow-wrap: anywhere;
+}
+.position__main .position__account {
+  border-radius: var(--radius-input);
+  border-color: var(--color-rule);
+  background: var(--color-paper-2);
+}
+.position__main .position__account:hover { background: var(--color-paper-3); transform: none; }
+.position__main .position__account-icon { background: var(--color-paper); color: var(--color-accent-2); }
+.position__main .position__account-status::before { background: currentColor; }
+.position__main .position__account-balance { font-size: 14px; }
+
+.position-allocation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(84px, 38%);
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 6px 12px;
+  border-radius: var(--radius-input);
+  background: linear-gradient(115deg, #253249, #202a40);
+  color: #eff4ff;
+}
+.position-allocation__label { font-size: 13px; font-weight: 600; }
+.position-allocation__note { margin-top: 3px; color: #bfcee8; font-size: 12px; }
+.position-allocation__art { height: 100px; }
+
+.dash-actions .quick-card { gap: 0; }
+.dash-actions .quick-grid { padding-top: 0; }
+.dash-actions .quick-tile {
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 9px 10px;
+  border-radius: var(--radius-input);
+}
+.dash-actions .quick-tile:hover { transform: none; box-shadow: none; }
+.dash-actions .quick-tile__label { max-width: none; }
+.dash-actions .quick-tile__icon { flex: none; }
+.dash-actions .quick-tile__arrow {
+  position: static;
+  flex: none;
+  margin-left: auto;
+  opacity: 1;
+  transform: none;
+}
+.dash-actions .quick-tile--primary { background: var(--color-accent); box-shadow: none; }
+.dash-actions .quick-tile--primary:hover { background: color-mix(in srgb, var(--color-accent) 88%, var(--color-paper)); }
+.dash-flow .flow-head { align-items: flex-start; flex-wrap: wrap; }
+.dash-flow .flow-summary { gap: 8px; }
+.dash-flow .flow-stat__value { font-size: clamp(14px, 1.5vw, 18px); }
+.flow-swatch--out { background: var(--color-chart-out); }
+.flow-rect--out { fill: var(--color-chart-out); }
+
+.account-total { border-radius: var(--radius-card); box-shadow: none; }
+.transfer-aside .transfer-summary-card { gap: 0; }
+.form-actions .transfer-submit { width: 100%; min-height: 44px; }
+.form-actions .transfer-submit[data-loading] { opacity: 1; }
+.form-actions .transfer-submit[data-loading] .ui-buttonc__label { color: inherit; }
+.empty-card { padding: clamp(14px, 2.4vw, 24px); }
+.empty-card .ui-estc { --ui-estc-frame: var(--color-canvas); }
+
+@media (min-width: 60.001rem) {
+  .app-shell--workspace {
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .app-shell--workspace .app-body { display: contents; }
+  .app-shell--workspace .app-topbar { grid-area: 1 / 2; }
+  .app-shell--workspace .app-rail {
+    grid-area: 1 / 1 / 3 / 2;
+    top: 0;
+    height: 100dvh;
+    padding: 14px 13px;
+  }
+  .app-shell--workspace .app-main { grid-area: 2 / 2; }
+  .topbar-brand > .topbar-brand__mobile, .rail-backdrop { display: none; }
+}
+
+@media (min-width: 74rem) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+  .dash-grid .dash-actions { grid-column: 1 / -1; }
+  .dash-grid .dash-flow { align-self: stretch; }
+  .dash-grid .dash-flow .flow-card { height: 100%; }
+  .dash-grid .dash-ledger, .dash-grid .dash-side { grid-column: 1 / -1; }
+  .dash-grid .dash-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-actions .quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 60rem) {
+  .topbar-context { display: none; }
+  .app-rail { height: calc(100dvh - var(--topbar)); }
+  .app-rail[data-open='false'] { visibility: hidden; }
+}
+
+@media (max-width: 40rem) {
+  .dash-grid { gap: 14px; }
+  .dash-ledger { display: grid; }
+  .dash-grid .recent-card { order: 0; }
+  .dash-actions .quick-tile__label { font-size: 12px; }
+  .position__main .position__account-balance { font-size: 12px; }
+  .ledger__status .hide-sm { display: none; }
+  .ledger--recent tbody tr.ledger-empty { display: block; }
+  .ledger--recent tbody tr.ledger-empty > td { display: block; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transfer-submit .ui-buttonc__spinner { animation: none; }
+}

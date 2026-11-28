@@ -1,25 +1,25 @@
 'use client'
 
 import { useState } from 'react'
-import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import {
   AlertCircle,
   Check,
   CheckCircle,
-  Eye,
-  EyeOff,
-  Loader2,
+  LogIn,
   Shield,
 } from 'lucide-react'
+import Brand from '@/components/app/brand'
+import { Button } from '@/components/ui/affect/button-clean'
+import { Checkbox } from '@/components/ui/affect/checkbox-clean'
+import { TextField } from '@/components/ui/affect/text-field-clean'
 import { ApiError, login } from '@/lib/api'
-
-const NovaScene = dynamic(() => import('@/components/three/nova-scene'), { ssr: false })
+import LoginArtwork from './login-artwork'
+import styles from './login.module.css'
 
 export default function LoginPage() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [rememberDevice, setRememberDevice] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
@@ -63,12 +63,13 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="login-page">
-      <section className="login-form-panel" id="main">
-        <div className="login-form-wrap">
-          <div className="login-form-heading">
+    <div className={styles.page}>
+      <main className={styles.panel} id="main">
+        <div className={styles.formWrap}>
+          <Brand href="/login" className={styles.brand} />
+          <div className={styles.heading}>
             <h1>Đăng nhập tài khoản</h1>
-            <p className="login-form-lede">Nhập thông tin đăng nhập của bạn.</p>
+            <p>Nhập số điện thoại hoặc email để vào Nova Bank.</p>
           </div>
 
           {error && (
@@ -90,98 +91,59 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={handleLogin} className="login-form" noValidate>
-            <div className="login-field">
-              <label htmlFor="username" className="field-label">
-                Số điện thoại / Email
-              </label>
-              <input
-                id="username"
-                name="username"
-                type="text"
-                inputMode="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                disabled={isLoading || success}
-                placeholder="0901000001"
-                autoComplete="username"
-                className="field"
-                required
-                aria-required="true"
-              />
-            </div>
+            <TextField
+              id="username"
+              name="username"
+              label="Số điện thoại / Email"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              disabled={isLoading || success}
+              autoComplete="username"
+              className={styles.field}
+              size="lg"
+              required
+            />
 
-            <div className="login-field">
-              <label htmlFor="password" className="field-label">
-                Mật khẩu
-              </label>
-              <div className="password-wrap">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={isLoading || success}
-                  autoComplete="current-password"
-                  className="field password-field"
-                  required
-                  aria-required="true"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  disabled={isLoading || success}
-                  className="icon-btn password-toggle"
-                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  aria-pressed={showPassword}
-                >
-                  {showPassword ? (
-                    <EyeOff size={16} aria-hidden />
-                  ) : (
-                    <Eye size={16} aria-hidden />
-                  )}
-                </button>
-              </div>
-            </div>
+            <TextField
+              id="password"
+              name="password"
+              label="Mật khẩu"
+              type="password"
+              passwordLabels={{ show: 'Hiện mật khẩu', hide: 'Ẩn mật khẩu' }}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={isLoading || success}
+              autoComplete="current-password"
+              className={styles.field}
+              size="lg"
+              required
+            />
 
             <div className="login-form-row">
-              <label htmlFor="remember" className="remember">
-                <input
-                  id="remember"
-                  name="remember"
-                  type="checkbox"
-                  checked={rememberDevice}
-                  onChange={(e) => setRememberDevice(e.target.checked)}
-                  disabled={isLoading || success}
-                  className="checkbox"
-                />
-                Ghi nhớ thiết bị này
-              </label>
+              <Checkbox
+                id="remember"
+                name="remember"
+                label="Ghi nhớ thiết bị này"
+                checked={rememberDevice}
+                onChange={(e) => setRememberDevice(e.target.checked)}
+                disabled={isLoading || success}
+                className={styles.remember}
+              />
               <Link href="/forgot-password" className="login-forgot">
                 Quên mật khẩu?
               </Link>
             </div>
 
-            <button
+            <Button
               type="submit"
+              size="lg"
+              loading={isLoading}
               disabled={isLoading || success}
-              className="btn btn--primary btn--block login-submit"
-              aria-busy={isLoading}
+              className={styles.submit}
+              icon={success ? <Check /> : <LogIn />}
             >
-              {isLoading ? (
-                <>
-                  <Loader2 size={16} className="spin-reduced" aria-hidden />
-                  Đang xử lý…
-                </>
-              ) : success ? (
-                <>
-                  <Check size={16} aria-hidden />
-                  Đăng nhập thành công
-                </>
-              ) : (
-                'Đăng nhập'
-              )}
-            </button>
+              {isLoading ? 'Đang xử lý…' : success ? 'Đăng nhập thành công' : 'Đăng nhập'}
+            </Button>
           </form>
 
           <div className="login-demo">
@@ -190,9 +152,9 @@ export default function LoginPage() {
               <p className="login-demo__value">0901000001</p>
               <p className="login-demo__value">Mật khẩu: Nova@123456</p>
             </div>
-            <button
-              type="button"
-              className="btn btn--text"
+            <Button
+              variant="secondary"
+              className={styles.demoButton}
               onClick={() => {
                 setUsername('0901000001')
                 setPassword('Nova@123456')
@@ -201,55 +163,24 @@ export default function LoginPage() {
               disabled={isLoading || success}
             >
               Điền nhanh
-            </button>
+            </Button>
           </div>
 
-          <div className="login-support">
-            <p className="login-support__title">Cần hỗ trợ?</p>
-            <p>
-              Hotline: <a href="tel:19008888">1900 8888</a>
-            </p>
-            <p>Giờ làm việc: 07:00 đến 22:00 (hàng ngày)</p>
-          </div>
-
-          <div className="login-links">
-            <a href="#">Chính sách bảo mật</a>
-            <a href="#">Điều khoản sử dụng</a>
+          <footer className={styles.foot}>
+            <p>Hỗ trợ: <a href="tel:19008888">1900 8888</a> · 07:00–22:00 hằng ngày</p>
             <Link href="/how-it-works">Cách hệ thống chạy</Link>
-          </div>
-
-          <p className="login-security">
-            <Shield size={14} aria-hidden />
-            Mã hóa SSL 256-bit. Không bao giờ chia sẻ mật khẩu hoặc OTP.
-          </p>
+          </footer>
         </div>
-      </section>
+      </main>
 
-      <aside className="login-visual" aria-label="NOVA BANK Internet Banking">
-        <div className="login-visual__copy">
-          <p className="wordmark wordmark--board">NOVA BANK</p>
-          <p className="login-visual__sub">Internet Banking</p>
+      <aside className={styles.intro} aria-label="Giới thiệu Nova Bank">
+        <div className={styles.introBody}>
+          <p className={styles.kicker}>NGÂN HÀNG CÁ NHÂN</p>
+          <h2>Quản lý tiền của bạn, ở một nơi.</h2>
+          <p>Xem số dư, chuyển tiền và theo dõi giao dịch từ tài khoản Nova Bank.</p>
+          <LoginArtwork />
         </div>
-
-        <NovaScene mode="orb" />
-
-        <div className="login-visual__foot">
-          <p className="login-tagline">An toàn, nhanh chóng, tiện lợi.</p>
-          <ul className="login-bullets">
-            <li>
-              <Check size={15} aria-hidden />
-              Bảo mật hàng đầu với mã hóa SSL 256-bit.
-            </li>
-            <li>
-              <Check size={15} aria-hidden />
-              Truy cập 24/7 từ bất kỳ đâu.
-            </li>
-            <li>
-              <Check size={15} aria-hidden />
-              Quản lý tài chính cá nhân hiệu quả.
-            </li>
-          </ul>
-        </div>
+        <p className={styles.safety}><Shield size={14} aria-hidden />Không chia sẻ mật khẩu hoặc OTP.</p>
       </aside>
     </div>
   )

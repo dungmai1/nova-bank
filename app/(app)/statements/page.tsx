@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, Check, Download, FileText } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
+import { EmptyState } from '@/components/ui/affect/empty-state-clean'
 import { api, clearSession, type TransactionItem, type TransactionListResponse } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
 import { downloadCsv } from '@/lib/export'
@@ -190,11 +191,11 @@ export default function StatementsPage() {
             ) : filtered.length === 0 ? (
               <tr>
                 <td colSpan={6}>
-                  <div className="empty-row">
-                    <p className="empty-row__title">Chưa có giao dịch trong kỳ này.</p>
-                    <p>Chọn kỳ dài hơn hoặc thực hiện giao dịch đầu tiên.</p>
-                    <Link href="/transfers" className="btn btn--quiet">Chuyển tiền</Link>
-                  </div>
+                  <EmptyState
+                    title="Chưa có giao dịch trong kỳ này."
+                    text="Chọn kỳ dài hơn hoặc thực hiện giao dịch đầu tiên."
+                    action={<Link href="/transfers" className="btn btn--quiet">Chuyển tiền</Link>}
+                  />
                 </td>
               </tr>
             ) : (

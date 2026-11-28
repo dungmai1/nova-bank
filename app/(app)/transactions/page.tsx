@@ -3,14 +3,18 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { AlertCircle, Check, Download, Search, X } from 'lucide-react'
+import { AlertCircle, ArrowDownLeft, ArrowUpRight, Download, List, Search, X } from 'lucide-react'
+import { Badge } from '@/components/ui/affect/badge-clean'
+import { Button } from '@/components/ui/affect/button-clean'
+import { Card } from '@/components/ui/affect/card-clean'
+import { Skeleton } from '@/components/ui/affect/skeleton-clean'
+import { TextField } from '@/components/ui/affect/text-field-clean'
 import PageHeader from '@/components/app/page-header'
 import { api, clearSession, type TransactionItem } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
 import { downloadCsv } from '@/lib/export'
 import {
   formatDate,
-  formatNumber,
   formatTime,
   formatVnd,
   transferStatusLabel,
@@ -147,10 +151,9 @@ function TransactionsContent() {
         description="Toàn bộ tiền vào, tiền ra và tiền nạp, đọc trực tiếp từ sổ cái."
         actions={
           <div className="page-actions">
-            <button type="button" className="btn btn--quiet" onClick={exportTransactions} disabled={!visible.length}>
-              <Download size={15} aria-hidden />
+            <Button variant="secondary" className="workspace-action" icon={<Download />} onClick={exportTransactions} disabled={!visible.length}>
               Tải CSV
-            </button>
+            </Button>
             <Link href="/transfers" className="btn btn--primary">
               Chuyển tiền
             </Link>
@@ -173,20 +176,34 @@ function TransactionsContent() {
         </div>
       )}
 
-      <div className="filter-bar">
-        <label className="filter-search">
-          <Search size={16} aria-hidden />
-          <span className="visually-hidden">Tìm giao dịch</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Tìm đối tác, nội dung hoặc mã giao dịch"
-            className="field"
-          />
-        </label>
+      <section className="ledger-overview" aria-labelledby="ledger-overview-title" aria-busy={loading}>
+        <h2 id="ledger-overview-title" className="visually-hidden">Tóm tắt kết quả</h2>
+        <div className="ledger-metrics">
+          {[
+            { label: 'Tiền vào', value: formatVnd(incoming), icon: ArrowDownLeft, tone: 'in' },
+            { label: 'Tiền ra', value: formatVnd(outgoing), icon: ArrowUpRight, tone: 'out' },
+            { label: 'Giao dịch khớp', value: visible.length.toLocaleString('vi-VN'), icon: List, tone: 'count' },
+          ].map(({ label, value, icon: Icon, tone }) => (
+            <Card key={tone} className="ledger-metric" data-tone={tone}>
+              <span className="ledger-metric__label"><Icon size={16} aria-hidden /> {label}</span>
+              {loading ? <Skeleton width="72%" height={21} /> : <strong>{value}</strong>}
+            </Card>
+          ))}
+        </div>
+      </section>
 
-        <div className="tabs" role="group" aria-label="Lọc theo chiều giao dịch">
+      <Card className="ledger-tools">
+        <TextField
+          type="search"
+          aria-label="Tìm giao dịch"
+          prefix={<Search size={16} aria-hidden />}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Tìm đối tác, nội dung hoặc mã giao dịch"
+          className="workspace-text-field ledger-tools__search"
+        />
+
+        <div className="ledger-direction" role="group" aria-label="Lọc theo chiều giao dịch">
           {(
             [
               ['all', 'Tất cả'],
@@ -194,43 +211,31 @@ function TransactionsContent() {
               ['out', 'Tiền ra'],
             ] as const
           ).map(([value, label]) => (
-            <button
+            <Button
               key={value}
-              type="button"
-              className="tab"
+              variant={direction === value ? 'primary' : 'ghost'}
               aria-pressed={direction === value}
               onClick={() => setDirection(value)}
             >
               {label}
-            </button>
+            </Button>
           ))}
         </div>
 
         {hasFilters && (
-          <button
-            type="button"
-            className="btn btn--text"
-            onClick={() => {
-              setQuery('')
-              setDirection('all')
-            }}
-          >
-            <X size={14} aria-hidden />
+          <Button variant="ghost" icon={<X />} onClick={() => {
+            setQuery('')
+            setDirection('all')
+          }}>
             Xóa lọc
-          </button>
+          </Button>
         )}
-      </div>
+      </Card>
 
       <section className="sheet" aria-labelledby="transactions-list-title">
         <div className="sheet__head">
-          <h2 id="transactions-list-title" className="sheet__title">
-            {loading ? 'Đang tải giao dịch' : `${visible.length} giao dịch`}
-          </h2>
-          {!loading && (
-            <p className="sheet__meta">
-              Vào {formatNumber(incoming)} ₫. Ra {formatNumber(outgoing)} ₫ · {items?.length ?? 0} giao dịch đã tải
-            </p>
-          )}
+          <h2 id="transactions-list-title" className="sheet__title">Lịch sử giao dịch</h2>
+          {!loading && <p className="sheet__meta">{items?.length ?? 0} giao dịch đã tải</p>}
         </div>
 
         <table className="ledger">
@@ -301,19 +306,12 @@ function TransactionsContent() {
                     </td>
                     <td className="ledger__status">
                       {transaction.type === 'DEPOSIT' && (
-                        <span className="chip chip--neutral">Nạp tiền</span>
+                        <Badge>Nạp tiền</Badge>
                       )}
-                      {transaction.status === 'COMPLETED' ? (
-                        <span className="tx-state tx-state--ok">
-                          <Check size={13} aria-hidden />
-                          {transferStatusLabel(transaction.status)}
-                        </span>
-                      ) : (
-                        <span className="chip chip--error">
-                          {transferStatusLabel(transaction.status)}
-                        </span>
-                      )}
-                      {transaction.flagged && <span className="chip chip--warn hide-sm">Đã kiểm tra</span>}
+                      <Badge tone={transaction.status === 'COMPLETED' ? 'success' : 'danger'} dot>
+                        {transferStatusLabel(transaction.status)}
+                      </Badge>
+                      {transaction.flagged && <Badge tone="warning" className="hide-sm">Đã kiểm tra</Badge>}
                     </td>
                   </tr>
                 )

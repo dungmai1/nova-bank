@@ -1,5 +1,7 @@
 import Link from 'next/link'
-import { ArrowRight, Check } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
+import { Badge, type BadgeTone } from '@/components/ui/affect/badge-clean'
+import { EmptyState } from '@/components/ui/affect/empty-state-clean'
 
 export interface Transaction {
   id: string
@@ -24,10 +26,10 @@ const statusLabel: Record<Transaction['status'], string> = {
   failed: 'Thất bại',
 }
 
-const statusClass: Record<Transaction['status'], string> = {
-  success: 'chip chip--ok',
-  pending: 'chip chip--warn',
-  failed: 'chip chip--error',
+const statusTone: Record<Transaction['status'], BadgeTone> = {
+  success: 'success',
+  pending: 'warning',
+  failed: 'danger',
 }
 
 const formatCurrency = (amount: number) => new Intl.NumberFormat('vi-VN').format(amount)
@@ -135,12 +137,9 @@ export default function RecentTransactions({
           </tbody>
         ) : groups.length === 0 ? (
           <tbody>
-            <tr>
+            <tr className="ledger-empty">
               <td colSpan={4}>
-                <div className="empty-row">
-                  <p className="empty-row__title">Chưa có giao dịch.</p>
-                  <p>Các khoản tiền vào và ra sẽ xuất hiện ở đây.</p>
-                </div>
+                <EmptyState title="Chưa có giao dịch." text="Các khoản tiền vào và ra sẽ xuất hiện ở đây." />
               </td>
             </tr>
           </tbody>
@@ -175,16 +174,7 @@ export default function RecentTransactions({
                       {formatCurrency(transaction.amount)}&nbsp;₫
                     </td>
                     <td className="ledger__status">
-                      {transaction.status === 'success' ? (
-                        <span className="tx-state tx-state--ok">
-                          <Check size={13} aria-hidden />
-                          Thành công
-                        </span>
-                      ) : (
-                        <span className={statusClass[transaction.status]}>
-                          {statusLabel[transaction.status]}
-                        </span>
-                      )}
+                      <Badge tone={statusTone[transaction.status]} dot>{statusLabel[transaction.status]}</Badge>
                     </td>
                   </tr>
                 )

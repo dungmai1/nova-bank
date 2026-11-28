@@ -564,14 +564,6 @@ input:focus-visible {
   flex-wrap: wrap;
   margin-top: calc(-1 * var(--space-2xs));
 }
-.remember {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  font-size: var(--text-sm);
-  color: var(--color-ink-2);
-  cursor: pointer;
-}
 .login-forgot {
   font-size: var(--text-sm);
   font-weight: 500;
@@ -582,10 +574,6 @@ input:focus-visible {
   color: var(--color-ink);
   text-decoration: underline;
   text-underline-offset: 0.18em;
-}
-.login-submit {
-  margin-top: var(--space-2xs);
-  white-space: nowrap;
 }
 .security-body .btn {
   white-space: nowrap;
@@ -3599,11 +3587,6 @@ label.setting-row {
 .login-form {
   gap: 16px;
 }
-.login-submit {
-  min-height: 48px;
-  margin-top: 4px;
-  font-size: 15px;
-}
 .login-demo {
   margin-top: 18px;
   padding: 14px 16px;
@@ -3994,9 +3977,6 @@ label.setting-row {
   }
   .login-demo {
     flex-wrap: wrap;
-  }
-  .login-demo .btn {
-    min-height: 36px;
   }
   .login-support,
   .login-links {

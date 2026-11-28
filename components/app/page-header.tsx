@@ -13,11 +13,12 @@ export default function PageHeader({
 }) {
   return (
     <header className="dashboard-head">
-      <div>
+      <div className="dashboard-head__main">
+        <p className="dashboard-eyebrow">Ngân hàng cá nhân</p>
         <h1 className="dashboard-title">{title}</h1>
         {description && <p className="dashboard-sub">{description}</p>}
       </div>
-      {meta ?? actions}
+      {(meta || actions) && <div className="page-heading-extra">{meta}{actions}</div>}
     </header>
   )
 }

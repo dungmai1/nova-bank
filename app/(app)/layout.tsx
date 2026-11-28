@@ -6,6 +6,7 @@ import { AlertCircle } from 'lucide-react'
 import DashboardHeader from '@/components/dashboard/header'
 import DashboardSidebar from '@/components/dashboard/sidebar'
 import { SessionContext } from '@/components/app/session'
+import { Loading, Skeleton } from '@/components/ui/affect/skeleton-clean'
 import {
   ApiError,
   api,
@@ -25,6 +26,7 @@ export default function AuthenticatedLayout({ children }: { children: React.Reac
   const [loadingProfile, setLoadingProfile] = useState(true)
   const [profileError, setProfileError] = useState('')
   const [ready, setReady] = useState(false)
+  const closeSidebar = useCallback(() => setSidebarOpen(false), [])
 
   const setShowBalance = useCallback((value: boolean) => {
     setShowBalanceState(value)
@@ -83,18 +85,18 @@ export default function AuthenticatedLayout({ children }: { children: React.Reac
   if (!ready) {
     return (
       <div className="app-shell">
-        <div className="app-boot" aria-busy="true" aria-label="Đang kiểm tra phiên đăng nhập">
-          <span className="skeleton skeleton--pulse app-boot__brand" />
-          <span className="skeleton skeleton--pulse app-boot__line" />
-          <span className="skeleton skeleton--pulse app-boot__line app-boot__line--short" />
-        </div>
+        <Loading className="app-boot" label="Đang kiểm tra phiên đăng nhập">
+          <Skeleton width={120} height={18} />
+          <Skeleton width="min(260px, 75vw)" />
+          <Skeleton width={180} />
+        </Loading>
       </div>
     )
   }
 
   return (
     <SessionContext.Provider value={value}>
-      <div className="app-shell">
+      <div className="app-shell app-shell--workspace">
         <DashboardHeader
           menuOpen={sidebarOpen}
           onMenuClick={() => setSidebarOpen(!sidebarOpen)}
@@ -105,7 +107,7 @@ export default function AuthenticatedLayout({ children }: { children: React.Reac
         />
 
         <div className="app-body">
-          <DashboardSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+          <DashboardSidebar open={sidebarOpen} onClose={closeSidebar} />
 
           <main className="app-main" id="main">
             <div className="app-container dashboard-main">

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { AlertCircle, Shield } from 'lucide-react'
 import { useSession } from '@/components/app/session'
+import { Badge } from '@/components/ui/affect/badge-clean'
 import BalanceSummary from '@/components/dashboard/balance-summary'
 import QuickActions from '@/components/dashboard/quick-actions'
 import RecentTransactions, { type Transaction } from '@/components/dashboard/recent-transactions'
@@ -125,8 +126,10 @@ export default function DashboardPage() {
         </div>
         {profile && (
           <div className="dashboard-meta">
-            <span className="chip chip--neutral">KYC {statusLabel(profile.kycStatus)}</span>
-            <span className="chip chip--ok">{statusLabel(profile.status)}</span>
+            <Badge size="md">KYC {statusLabel(profile.kycStatus)}</Badge>
+            <Badge size="md" tone={profile.status === 'ACTIVE' ? 'success' : 'neutral'} dot>
+              {statusLabel(profile.status)}
+            </Badge>
           </div>
         )}
       </header>
@@ -147,6 +150,10 @@ export default function DashboardPage() {
             )}
 
       <div className="dash-grid">
+        <div className="dash-actions">
+          <QuickActions />
+        </div>
+
         <div className="dash-hero">
           <BalanceSummary
             showBalance={showBalance}
@@ -155,8 +162,11 @@ export default function DashboardPage() {
           />
         </div>
 
-        <div className="dash-actions">
-          <QuickActions />
+        <div className="dash-flow">
+          <SpendingChart
+            dataByPeriod={chartData}
+            loading={loading && chartData === undefined}
+          />
         </div>
 
         <div className="dash-ledger">
@@ -224,12 +234,6 @@ export default function DashboardPage() {
           </section>
         </div>
 
-        <div className="dash-flow">
-          <SpendingChart
-            dataByPeriod={chartData}
-            loading={loading && chartData === undefined}
-          />
-        </div>
       </div>
     </>
   )

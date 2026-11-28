@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, ArrowRight, CreditCard, Send } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
+import EmptyPanel from '@/components/app/empty-panel'
+import { Badge } from '@/components/ui/affect/badge-clean'
+import { Card } from '@/components/ui/affect/card-clean'
 import { useSession } from '@/components/app/session'
 import { api, clearSession, type Wallet } from '@/lib/api'
 import { errorMessage, isAuthError } from '@/lib/errors'
@@ -115,15 +118,15 @@ export default function AccountsPage() {
       ) : wallets && wallets.length > 0 ? (
         <div className="account-grid">
           {wallets.map((wallet) => (
-            <article className="sheet account-card" key={wallet.id}>
+            <Card as="article" className="account-card" key={wallet.id}>
               <div className="account-card__head">
                 <div>
                   <h2 className="sheet__title">{walletLabel(wallet.type)}</h2>
                   <p className="account-card__number">{maskAccountId(wallet.id)}</p>
                 </div>
-                <span className={wallet.status === 'ACTIVE' ? 'chip chip--ok' : 'chip chip--warn'}>
+                <Badge tone={wallet.status === 'ACTIVE' ? 'success' : 'warning'} dot>
                   {userStatusLabel(wallet.status)}
-                </span>
+                </Badge>
               </div>
 
               <p className="account-card__balance">
@@ -151,20 +154,16 @@ export default function AccountsPage() {
                   <ArrowRight size={15} aria-hidden />
                 </Link>
               </div>
-            </article>
+            </Card>
           ))}
         </div>
       ) : (
-        <section className="sheet">
-          <div className="empty-row">
-            <CreditCard size={20} aria-hidden />
-            <p className="empty-row__title">Chưa có tài khoản.</p>
-            <p>Tài khoản thanh toán sẽ xuất hiện sau khi hồ sơ được kích hoạt.</p>
-            <Link href="/profile" className="btn btn--quiet">
-              Xem hồ sơ
-            </Link>
-          </div>
-        </section>
+        <EmptyPanel
+          icon={<CreditCard />}
+          title="Chưa có tài khoản."
+          text="Tài khoản thanh toán sẽ xuất hiện sau khi hồ sơ được kích hoạt."
+          action={<Link href="/profile" className="btn btn--quiet">Xem hồ sơ</Link>}
+        />
       )}
     </>
   )

@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, ArrowRight, CheckCircle, Loader2, Send, ShieldCheck } from 'lucide-react'
+import { AlertCircle, ArrowRight, CheckCircle, Send, ShieldCheck } from 'lucide-react'
+import NovaScene from '@/components/three/nova-scene'
+import { Badge } from '@/components/ui/affect/badge-clean'
+import { Button } from '@/components/ui/affect/button-clean'
+import { Card } from '@/components/ui/affect/card-clean'
+import { TextField } from '@/components/ui/affect/text-field-clean'
 import PageHeader from '@/components/app/page-header'
 import { useSession } from '@/components/app/session'
 import { api, clearSession, type TransactionItem, type Transfer, type Wallet } from '@/lib/api'
@@ -258,7 +263,7 @@ export default function TransferPage() {
                 <h2 id="transfer-form-title" className="sheet__title">
                   Thông tin chuyển tiền
                 </h2>
-                <span className="chip chip--neutral">{selectedWallet ? maskAccountId(selectedWallet.id) : 'Đang tải'}</span>
+                <Badge>{selectedWallet ? maskAccountId(selectedWallet.id) : loading ? 'Đang tải' : 'Chưa có tài khoản'}</Badge>
               </div>
               <form className="sheet__body transfer-form" onSubmit={submit} noValidate>
                 <div className="form-row">
@@ -341,17 +346,16 @@ export default function TransferPage() {
                   </div>
                 </div>
 
-                <div className="form-row">
-                  <label className="field-label" htmlFor="transfer-note">Nội dung</label>
-                  <input
-                    id="transfer-note"
-                    className="field"
-                    maxLength={255}
-                    placeholder="Ví dụ: Tiền ăn tháng 11"
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                  />
-                </div>
+                <TextField
+                  id="transfer-note"
+                  label="Nội dung"
+                  className="workspace-text-field"
+                  size="lg"
+                  maxLength={255}
+                  placeholder="Ví dụ: Tiền ăn tháng 11"
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
 
                 <p className="form-note">
                   Giao dịch trên 50.000.000 ₫ có thể được kiểm tra thêm. Tiền được ghi có ngay sau khi hoàn tất.
@@ -374,10 +378,16 @@ export default function TransferPage() {
                 )}
 
                 <div className="form-actions">
-                  <button type="submit" className="btn btn--primary btn--block" disabled={!valid}>
-                    {submitting ? <Loader2 size={16} className="spin-reduced" aria-hidden /> : <Send size={16} aria-hidden />}
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="transfer-submit"
+                    disabled={!valid}
+                    loading={submitting}
+                    icon={<Send />}
+                  >
                     {submitting ? 'Đang chuyển…' : 'Chuyển tiền'}
-                  </button>
+                  </Button>
                   <p className="form-actions__note">
                     <ShieldCheck size={14} aria-hidden />
                     Được bảo vệ bởi kiểm tra gian lận NOVA BANK.
@@ -388,17 +398,23 @@ export default function TransferPage() {
           </div>
 
           <aside className="col-5 transfer-aside">
-            <section className="sheet" aria-labelledby="transfer-summary-title">
+            <Card as="section" className="transfer-summary-card" aria-labelledby="transfer-summary-title">
               <div className="sheet__head">
                 <h2 id="transfer-summary-title" className="sheet__title">Bạn đang chuyển</h2>
+                <Badge tone="info">Xem trước</Badge>
               </div>
               <div className="sheet__body transfer-summary">
-                <p className="transfer-summary__amount">
-                  {numericAmount > 0 ? formatVnd(numericAmount) : '0 ₫'}
-                </p>
-                <p className="transfer-summary__recipient">
-                  {recipientPhone ? `Đến ${recipientName || recipientPhone}` : 'Chưa chọn người nhận'}
-                </p>
+                <div className="transfer-showcase">
+                  <div className="transfer-showcase__art"><NovaScene mode="transfer" /></div>
+                  <div className="transfer-showcase__copy">
+                    <p className="transfer-summary__amount">
+                      {numericAmount > 0 ? formatVnd(numericAmount) : '0 ₫'}
+                    </p>
+                    <p className="transfer-summary__recipient">
+                      {recipientPhone ? `Đến ${recipientName || recipientPhone}` : 'Chưa chọn người nhận'}
+                    </p>
+                  </div>
+                </div>
                 <dl className="detail-list detail-list--compact">
                   <div className="detail-row">
                     <dt>Từ tài khoản</dt>
@@ -420,7 +436,7 @@ export default function TransferPage() {
                   </div>
                 </dl>
               </div>
-            </section>
+            </Card>
 
             <section className="note">
               <ShieldCheck size={16} aria-hidden />

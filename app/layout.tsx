@@ -3,6 +3,8 @@ import type { Metadata, Viewport } from 'next'
 import { Be_Vietnam_Pro } from 'next/font/google'
 import { THEME_SCRIPT } from '@/lib/theme'
 import './globals.css'
+import './affect-theme.css'
+import './workspace-variants.css'
 
 const beVietnam = Be_Vietnam_Pro({
   subsets: ['vietnamese', 'latin'],
@@ -21,8 +23,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   colorScheme: 'light dark',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F15A22' },
-    { media: '(prefers-color-scheme: dark)', color: '#171310' },
+    { media: '(prefers-color-scheme: light)', color: '#f5f6f8' },
+    { media: '(prefers-color-scheme: dark)', color: '#14161c' },
   ],
   userScalable: true,
 }

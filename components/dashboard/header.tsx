@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import Brand from '@/components/app/brand'
 import ThemeToggle from '@/components/app/theme-toggle'
 import {
   Bell,
@@ -88,15 +89,8 @@ export default function DashboardHeader({
         >
           <Menu size={18} aria-hidden />
         </button>
-        <Link href="/dashboard" className="brand" aria-label="NOVA BANK, về trang tổng quan">
-          <span className="brand__mark" aria-hidden>
-            N
-          </span>
-          <span className="brand__text">
-            <span className="brand__name">NOVA BANK</span>
-            <span className="brand__sub">Internet Banking</span>
-          </span>
-        </Link>
+        <Brand href="/dashboard" className="topbar-brand__mobile" />
+        <span className="topbar-context">Ngân hàng cá nhân</span>
       </div>
 
       <div className="topbar-actions">
@@ -140,6 +134,7 @@ export default function DashboardHeader({
             ref={triggerRef}
             onClick={() => setUserMenuOpen(!userMenuOpen)}
             className="user-menu__trigger"
+            aria-label={`Tài khoản: ${userName}`}
             aria-expanded={userMenuOpen}
             aria-controls="user-menu-panel"
           >

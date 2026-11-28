@@ -3,10 +3,12 @@
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import Brand from '@/components/app/brand'
 import {
   ArrowLeftRight,
   Bell,
   CreditCard,
+  FileText,
   LayoutDashboard,
   Send,
   Shield,
@@ -20,15 +22,20 @@ interface DashboardSidebarProps {
   onClose: () => void
 }
 
-const items = [
-  { label: 'Tổng quan', href: '/dashboard', icon: LayoutDashboard },
-  { label: 'Tài khoản', href: '/accounts', icon: Wallet },
-  { label: 'Chuyển tiền', href: '/transfers', icon: Send },
-  { label: 'Người thụ hưởng', href: '/beneficiaries', icon: Users },
-  { label: 'Giao dịch', href: '/transactions', icon: ArrowLeftRight },
-  { label: 'Thẻ', href: '/cards', icon: CreditCard },
-  { label: 'Thông báo', href: '/notifications', icon: Bell },
-  { label: 'Hồ sơ và bảo mật', href: '/profile', icon: Shield, match: ['/profile', '/security', '/login-history', '/settings'] },
+const groups = [
+  { label: 'Ngân hàng', items: [
+    { label: 'Tổng quan', href: '/dashboard', icon: LayoutDashboard },
+    { label: 'Tài khoản', href: '/accounts', icon: Wallet },
+    { label: 'Chuyển tiền', href: '/transfers', icon: Send },
+    { label: 'Người thụ hưởng', href: '/beneficiaries', icon: Users },
+    { label: 'Giao dịch', href: '/transactions', icon: ArrowLeftRight },
+    { label: 'Sao kê', href: '/statements', icon: FileText },
+    { label: 'Thẻ', href: '/cards', icon: CreditCard },
+  ] },
+  { label: 'Cá nhân', items: [
+    { label: 'Thông báo', href: '/notifications', icon: Bell },
+    { label: 'Hồ sơ và bảo mật', href: '/profile', icon: Shield, match: ['/security', '/login-history', '/settings'] },
+  ] },
 ]
 
 export default function DashboardSidebar({ open, onClose }: DashboardSidebarProps) {
@@ -86,29 +93,33 @@ export default function DashboardSidebar({ open, onClose }: DashboardSidebarProp
         aria-label="Điều hướng chính"
         ref={railRef}
       >
-        <p className="rail-eyebrow">Menu</p>
-        <nav className="rail-nav">
-          {items.map((item) => {
-            const Icon = item.icon
-            const active =
-              pathname === item.href ||
-              pathname.startsWith(`${item.href}/`) ||
-              Boolean(item.match?.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)))
-            return (
-              <Link
-                key={item.label}
-                href={item.href}
-                className="rail-link"
-                aria-current={active ? 'page' : undefined}
-                onClick={onClose}
-              >
-                <span className="rail-link__icon">
-                  <Icon size={18} aria-hidden />
-                </span>
-                <span>{item.label}</span>
-              </Link>
-            )
-          })}
+        <Brand href="/dashboard" className="rail-brand" onClick={onClose} />
+        <nav className="rail-nav" aria-label="Trang ngân hàng">
+          {groups.map((group) => (
+            <div className="rail-group" key={group.label}>
+              <p className="rail-eyebrow">{group.label}</p>
+              {group.items.map((item) => {
+                const Icon = item.icon
+                const active = [item.href, ...(item.match ?? [])].some(
+                  (path) => pathname === path || pathname.startsWith(`${path}/`),
+                )
+                return (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    className="rail-link"
+                    aria-current={active ? 'page' : undefined}
+                    onClick={onClose}
+                  >
+                    <span className="rail-link__icon">
+                      <Icon size={18} aria-hidden />
+                    </span>
+                    <span>{item.label}</span>
+                  </Link>
+                )
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="rail-foot">

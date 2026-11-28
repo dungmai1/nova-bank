@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowLeft, Phone, ShieldCheck } from 'lucide-react'
+import Brand from '@/components/app/brand'
+import { Card } from '@/components/ui/affect/card-clean'
 
 export const metadata: Metadata = {
   title: 'Quên mật khẩu | NOVA BANK',
@@ -10,12 +12,9 @@ export const metadata: Metadata = {
 export default function ForgotPasswordPage() {
   return (
     <main className="support-page" id="main">
-      <div className="support-brand">
-        <span className="brand__name">NOVA BANK</span>
-        <span className="brand__sub">Internet Banking</span>
-      </div>
+      <Brand href="/login" className="support-brand" />
 
-      <section className="sheet support-card" aria-labelledby="forgot-title">
+      <Card as="section" className="support-card" aria-labelledby="forgot-title">
         <span className="support-card__icon">
           <ShieldCheck size={22} aria-hidden />
         </span>
@@ -58,7 +57,7 @@ export default function ForgotPasswordPage() {
             Về đăng nhập
           </Link>
         </div>
-      </section>
+      </Card>
 
       <p className="support-foot">
         Không chia sẻ mật khẩu hoặc OTP với bất kỳ ai, kể cả người tự xưng là nhân viên NOVA BANK.

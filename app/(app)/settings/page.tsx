@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { LogOut, RotateCcw, ShieldCheck } from 'lucide-react'
 import PageHeader from '@/components/app/page-header'
+import { Badge } from '@/components/ui/affect/badge-clean'
 import { useSession } from '@/components/app/session'
 import { logout } from '@/lib/api'
 import { clearLoginHistory } from '@/lib/local-history'
@@ -65,7 +66,7 @@ export default function SettingsPage() {
                 <span className="setting-row__title">Ngôn ngữ</span>
                 <span className="setting-row__text">Tiếng Việt</span>
               </span>
-              <span className="chip chip--neutral">Đang dùng</span>
+              <Badge>Đang dùng</Badge>
             </div>
 
             <div className="setting-row">
@@ -73,7 +74,7 @@ export default function SettingsPage() {
                 <span className="setting-row__title">Đơn vị tiền tệ</span>
                 <span className="setting-row__text">VNĐ, định dạng vi-VN</span>
               </span>
-              <span className="chip chip--neutral">VND</span>
+              <Badge>VND</Badge>
             </div>
           </div>
         </section>
