@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -46,7 +47,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The tests that matter for money: two concurrent debits cannot overdraw, a replayed
- * Idempotency-Key cannot debit twice, an abandoned reservation can be reclaimed but a slow original
+ * Idempotency-Key cannot debit twice, the database itself keeps one transfer per
+ * (sender, key), an abandoned reservation can be reclaimed but a slow original
  * still cannot move money twice, and the outbox carries what the notification consumer needs.
  *
  * <p>Runs against a real PostgreSQL container. On machines without Docker the class is skipped;
@@ -388,12 +390,52 @@ class TransferConcurrencyTest {
         assertThat(store.reclaim(user, "old")).isPresent();
     }
 
+    @Test
+    void the_database_refuses_two_transfers_for_one_sender_and_key() {
+        UUID sender = UUID.randomUUID();
+        Wallet senderWallet = walletService.internalCredit(sender, new BigDecimal("100.00"), "funding");
+        Wallet recipientWallet = walletService.ensurePaymentWallet(UUID.randomUUID());
+        String key = "database-unique-" + UUID.randomUUID();
+
+        insertTransfer(sender, key, senderWallet.getId(), recipientWallet.getId());
+        assertThatThrownBy(() -> insertTransfer(sender, key, senderWallet.getId(), recipientWallet.getId()))
+                .isInstanceOf(DuplicateKeyException.class);
+
+        // CONCURRENTLY can leave an index that exists but enforces nothing (indisvalid = false),
+        // so read through pg_index instead of trusting the name in pg_indexes.
+        List<Map<String, Object>> index = jdbc.queryForList("""
+                select i.indisunique, i.indisvalid, i.indisready
+                from pg_index i join pg_class c on c.oid = i.indexrelid
+                where c.relname = 'ux_transfers_sender_idempotency'
+                """);
+        assertThat(index).hasSize(1);
+        assertThat(index.get(0))
+                .containsEntry("indisunique", true)
+                .containsEntry("indisvalid", true)
+                .containsEntry("indisready", true);
+    }
+
     private String requestHashOf(UUID sender, String key, String recipientPhone) {
         transfers.initiate(sender, "Sender", "0900000001", "STANDARD", key,
                 request(recipientPhone, "25.00"));
         return jdbc.queryForObject(
                 "select request_hash from idempotency_keys where user_id = ? and idem_key = ?",
                 String.class, sender, key);
+    }
+
+    /** A second transfers row for the same (sender, key) must be impossible, not merely unused. */
+    private void insertTransfer(UUID sender, String key, UUID senderWalletId, UUID recipientWalletId) {
+        jdbc.update("""
+                insert into transfers
+                    (id, reference, idempotency_key, request_hash, sender_user_id, sender_name,
+                     sender_phone, sender_wallet_id, recipient_user_id, recipient_name,
+                     recipient_phone, recipient_wallet_id, amount, currency, status,
+                     created_at, completed_at)
+                values (?, ?, ?, 'hash', ?, 'Sender', '0900000001', ?, ?, 'Recipient', '0909000000', ?,
+                        25.00, 'VND', 'COMPLETED', now(), now())
+                """,
+                UUID.randomUUID(), "TRF" + UUID.randomUUID().toString().replace("-", "").substring(0, 20),
+                key, sender, senderWalletId, UUID.randomUUID(), recipientWalletId);
     }
 
     private void seedReserved(UUID sender, String key, String requestHash, Duration age) {
