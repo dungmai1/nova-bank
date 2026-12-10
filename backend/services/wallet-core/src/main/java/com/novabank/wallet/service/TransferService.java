@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,6 +43,9 @@ import com.novabank.wallet.web.dto.TransferDtos.TransferResponse;
  */
 @Service
 public class TransferService {
+
+    /** V4's unique index: at most one transfer per (sender, idempotency key). */
+    private static final String SENDER_KEY_INDEX = "ux_transfers_sender_idempotency";
 
     private final WalletService walletService;
     private final TransferExecutor executor;
@@ -212,6 +216,14 @@ public class TransferService {
     private static boolean fenceLost(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof FenceLostException) {
+                return true;
+            }
+            // The transfers index on (sender_user_id, idempotency_key) refused the row: the same key
+            // already produced a transfer, so a retry reclaimed this one's key and committed while
+            // this request was still in flight. Its fence is stale even though it never reached
+            // complete(); the transaction rolled back whole, and the outcome is the same 409.
+            if (cause instanceof DataIntegrityViolationException
+                    && String.valueOf(cause.getMessage()).contains(SENDER_KEY_INDEX)) {
                 return true;
             }
         }
