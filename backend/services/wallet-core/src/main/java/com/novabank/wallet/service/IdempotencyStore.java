@@ -148,7 +148,7 @@ public class IdempotencyStore {
                 where user_id = ? and idem_key = ? and state = 'RESERVED'
                   and updated_at <= now() - make_interval(secs => ?)
                 returning fence_token
-                """, userId, key, (double) reclaimAfter.toSeconds());
+                """, userId, key, reclaimAfter.toMillis() / 1000.0);
     }
 
     private Optional<UUID> rotate(String sql, Object... args) {

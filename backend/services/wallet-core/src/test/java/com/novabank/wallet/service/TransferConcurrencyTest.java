@@ -375,6 +375,19 @@ class TransferConcurrencyTest {
         assertThat(reasons.get(1).get("code").asText()).isEqualTo("new_recipient_high_amount");
     }
 
+    @Test
+    void a_sub_second_reclaim_threshold_is_not_rounded_down_to_whole_seconds() {
+        // 10.9 s threshold: a 10.1 s old reservation is younger than it, so no reclaim. A threshold
+        // truncated to 10 s would take the row over.
+        UUID user = UUID.randomUUID();
+        IdempotencyStore store = new IdempotencyStore(jdbc, Duration.ofMillis(10_900));
+        seedReserved(user, "young", "hash", Duration.ofMillis(10_100));
+        seedReserved(user, "old", "hash", Duration.ofMillis(12_000));
+
+        assertThat(store.reclaim(user, "young")).isEmpty();
+        assertThat(store.reclaim(user, "old")).isPresent();
+    }
+
     private String requestHashOf(UUID sender, String key, String recipientPhone) {
         transfers.initiate(sender, "Sender", "0900000001", "STANDARD", key,
                 request(recipientPhone, "25.00"));
@@ -384,7 +397,7 @@ class TransferConcurrencyTest {
     }
 
     private void seedReserved(UUID sender, String key, String requestHash, Duration age) {
-        double seconds = age.toSeconds();
+        double seconds = age.toMillis() / 1000.0;
         jdbc.update("""
                 insert into idempotency_keys
                     (user_id, idem_key, request_hash, state, retryable, created_at, updated_at)
