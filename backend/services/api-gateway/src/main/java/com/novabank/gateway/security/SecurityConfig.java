@@ -38,6 +38,8 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.OPTIONS).permitAll()
+                        // Actuator lives on the management port only (management.server.port), so
+                        // none of these paths is mapped on the public port.
                         .pathMatchers("/api/v1/auth/**", "/actuator/health/**", "/actuator/info",
                                 "/actuator/prometheus").permitAll()
                         .pathMatchers("/internal/**", "/.well-known/**").denyAll()

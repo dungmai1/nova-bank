@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 
 RUN_DIR=".run"
 LOG_DIR="${LOG_DIR:-/tmp}"
+MANAGEMENT_PORT="${MANAGEMENT_PORT:-8090}"
 mkdir -p "$RUN_DIR"
 
 echo "==> Starting infrastructure (Postgres :5434, Kafka :9092)"
@@ -26,7 +27,7 @@ done
 echo "==> Waiting for health endpoints"
 for attempt in $(seq 1 60); do
   ready=0
-  for port in 8081 8083 8082 8084 8080; do
+  for port in 8081 8083 8082 8084 "${MANAGEMENT_PORT}"; do
     if curl -fsS "http://localhost:${port}/actuator/health" >/dev/null 2>&1; then
       ready=$((ready + 1))
     fi
@@ -34,6 +35,7 @@ for attempt in $(seq 1 60); do
   if [ "$ready" -eq 5 ]; then
     echo
     echo "Gateway:      http://localhost:8080"
+    echo "Gateway mgmt: http://localhost:${MANAGEMENT_PORT} (health, metrics)"
     echo "Identity:     http://localhost:8081"
     echo "Wallet:       http://localhost:8082"
     echo "Fraud:        http://localhost:8083"

@@ -69,6 +69,25 @@ export TESTCONTAINERS_RYUK_DISABLED=true                # only if the Ryuk reape
 
 CI runs the same check after `./mvnw -B test`.
 
+### Run the whole backend from containers
+
+`Dockerfile` builds any of the five services from the reactor with one definition
+(`--build-arg SERVICE=<module>`): Temurin 21 JRE, non-root user, Spring Boot layered jar. The
+`apps` compose profile starts the services after Postgres and Kafka report healthy and points them
+at each other by service name (`DB_HOST=postgres`, `KAFKA_BOOTSTRAP_SERVERS=kafka:29092`):
+
+```bash
+cd backend
+docker compose -f infra/compose.yaml --profile apps up -d --build
+./scripts/smoke-test.sh
+docker compose -f infra/compose.yaml --profile apps down -v
+```
+
+This profile also starts Prometheus on :9090, scraping the service names (gateway on
+`api-gateway:8090`). The host-run setup (`./scripts/dev.sh`) keeps scraping through
+`host.docker.internal`. Override `INTERNAL_TOKEN`, `GATEWAY_TOKEN` and `POSTGRES_PASSWORD` with
+environment variables as for the host run.
+
 Stop services (`--infra` stops Postgres/Kafka too; data stays in the named volume):
 
 ```bash
@@ -121,6 +140,7 @@ All defaults work locally; override with environment variables:
 | `IDENTITY_JWKS_URI` | `http://localhost:8081/.well-known/jwks.json` | gateway |
 | `INTERNAL_TOKEN` | `dev-internal-token` | identity, fraud, wallet |
 | `GATEWAY_TOKEN` | `dev-gateway-token` | gateway, wallet, notification |
+| `MANAGEMENT_PORT` | `8090` | gateway actuator (health, metrics, prometheus) |
 | `AUTH_RATE_LIMIT` / `AUTH_RATE_LIMIT_ENABLED` | `10` per minute / `true` | gateway |
 | `DEMO_SEED` | `true` | identity, wallet |
 
@@ -169,7 +189,10 @@ notification rows commit in one transaction. Failed records are retried three ti
 
 ## Observability
 
-Every service exposes `/actuator/prometheus`. Start Prometheus and Grafana with:
+Every service exposes `/actuator/prometheus` on its own port; the gateway serves its actuator
+on the management port **8090** (`MANAGEMENT_PORT`) instead of the public :8080 routing port,
+so nothing under `/actuator` is reachable through the gateway's public API. Start Prometheus and
+Grafana with:
 
 ```bash
 cd backend
@@ -178,7 +201,8 @@ cd backend
 ```
 
 Grafana is provisioned with request rate, p95 latency, 5xx, 429 rate-limit hits, JVM heap and
-Hikari panels. Prometheus scrapes the host services through `host.docker.internal`.
+Hikari panels. Prometheus scrapes the host services through `host.docker.internal` (gateway on
+`:8090`).
 
 The gateway limits `/api/v1/auth/**` to `AUTH_RATE_LIMIT` requests per minute per client address
 and returns `429 rate_limited` with `Retry-After`. The bucket is per gateway instance; a Redis

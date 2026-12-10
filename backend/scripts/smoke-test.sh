@@ -4,6 +4,7 @@
 set -euo pipefail
 
 GATEWAY="${GATEWAY:-http://localhost:8080}"
+GATEWAY_MANAGEMENT="${GATEWAY_MANAGEMENT:-http://localhost:8090}"
 WALLET="${WALLET_URL:-http://localhost:8082}"
 INTERNAL_TOKEN="${INTERNAL_TOKEN:-dev-internal-token}"
 SUFFIX="$(date +%s)"
@@ -55,7 +56,7 @@ check "identity" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:
 check "fraud" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8083/actuator/health)"
 check "wallet" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8082/actuator/health)"
 check "notification" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8084/actuator/health)"
-check "gateway" 200 "$(curl -s -o /dev/null -w '%{http_code}' "${GATEWAY}/actuator/health")"
+check "gateway" 200 "$(curl -s -o /dev/null -w '%{http_code}' "${GATEWAY_MANAGEMENT}/actuator/health")"
 check "identity metrics" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/actuator/prometheus)"
 check "wallet metrics" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8082/actuator/prometheus)"
 

@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -44,7 +45,7 @@ import com.sun.net.httpserver.HttpServer;
         properties = {
                 "nova.gateway.token=gw-test-token",
                 "nova.gateway.rate-limit.enabled=false",
-                "management.endpoints.web.exposure.include=health",
+                "management.endpoints.web.exposure.include=health,prometheus",
                 "IDENTITY_URI=http://localhost:${gateway.test.upstream-port}",
                 "WALLET_URI=http://localhost:${gateway.test.upstream-port}",
                 "NOTIFICATION_URI=http://localhost:${gateway.test.upstream-port}"
@@ -89,6 +90,9 @@ class GatewaySecurityTest {
 
     @Value("${local.server.port}")
     int port;
+
+    @LocalManagementPort
+    int managementPort;
 
     WebTestClient client;
 
@@ -184,6 +188,20 @@ class GatewaySecurityTest {
 
         assertThat(echoed).isNotBlank();
         assertThat(LAST_UPSTREAM_HEADERS.get("x-request-id")).containsExactly(echoed);
+    }
+
+    @Test
+    void prometheus_is_served_on_the_management_port_only() throws Exception {
+        client.get().uri("/actuator/prometheus").exchange()
+                .expectStatus().isNotFound();
+        client.get().uri("/actuator/prometheus")
+                .header("Authorization", "Bearer " + token(KEYS, "11111111-1111-4111-8111-000000000001"))
+                .exchange()
+                .expectStatus().isNotFound();
+
+        WebTestClient.bindToServer().baseUrl("http://localhost:" + managementPort).build()
+                .get().uri("/actuator/prometheus").exchange()
+                .expectStatus().isOk();
     }
 
     private static String token(KeyPair keys, String subject) throws Exception {
