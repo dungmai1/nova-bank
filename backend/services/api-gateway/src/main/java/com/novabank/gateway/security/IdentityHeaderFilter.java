@@ -49,9 +49,13 @@ public class IdentityHeaderFilter implements GlobalFilter, Ordered {
                     headers.remove(GATEWAY_TOKEN);
                     headers.remove(INTERNAL_TOKEN);
                 });
-        if (exchange.getRequest().getHeaders().getFirst(REQUEST_ID) == null) {
-            builder.header(REQUEST_ID, UUID.randomUUID().toString());
+        String requestId = exchange.getRequest().getHeaders().getFirst(REQUEST_ID);
+        if (requestId == null || requestId.isBlank()) {
+            requestId = UUID.randomUUID().toString();
+            builder.header(REQUEST_ID, requestId);
         }
+        // Echo the id the backend was given, so a user can quote it when reporting a failure.
+        exchange.getResponse().getHeaders().set(REQUEST_ID, requestId);
 
         return exchange.getPrincipal()
                 .filter(JwtAuthenticationToken.class::isInstance)

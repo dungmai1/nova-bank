@@ -8,6 +8,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import com.novabank.wallet.client.RequestIdInterceptor;
+
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
@@ -20,7 +22,9 @@ public class ClientConfig {
                 .build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofSeconds(4));
-        return RestClient.builder().requestFactory(factory);
+        return RestClient.builder()
+                .requestFactory(factory)
+                .requestInterceptor(new RequestIdInterceptor());
     }
 
     @Bean

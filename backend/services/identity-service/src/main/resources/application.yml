@@ -49,6 +49,8 @@ nova:
       refresh-ttl: 30d
 
 logging:
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p [%X{requestId:-}] [%15.15t] %-40.40logger{39} : %m%n"
   level:
     com.novabank: INFO
     org.flywaydb: INFO

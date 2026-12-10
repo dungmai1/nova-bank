@@ -160,6 +160,32 @@ class GatewaySecurityTest {
         assertThat(LAST_UPSTREAM_HEADERS).containsKey("x-request-id");
     }
 
+    @Test
+    void echoes_the_correlation_id_it_forwarded_to_the_client() throws Exception {
+        String userId = "11111111-1111-4111-8111-000000000001";
+
+        client.get().uri("/api/v1/wallets")
+                .header("Authorization", "Bearer " + token(KEYS, userId))
+                .header("X-Request-Id", "abc")
+                .exchange().expectStatus().isOk()
+                .expectHeader().valueEquals("X-Request-Id", "abc");
+
+        assertThat(LAST_UPSTREAM_HEADERS.get("x-request-id")).containsExactly("abc");
+    }
+
+    @Test
+    void generates_the_correlation_id_when_the_client_sends_none_and_returns_the_one_it_forwarded() throws Exception {
+        String userId = "11111111-1111-4111-8111-000000000001";
+
+        String echoed = client.get().uri("/api/v1/wallets")
+                .header("Authorization", "Bearer " + token(KEYS, userId))
+                .exchange().expectStatus().isOk()
+                .returnResult(String.class).getResponseHeaders().getFirst("X-Request-Id");
+
+        assertThat(echoed).isNotBlank();
+        assertThat(LAST_UPSTREAM_HEADERS.get("x-request-id")).containsExactly(echoed);
+    }
+
     private static String token(KeyPair keys, String subject) throws Exception {
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .subject(subject)
