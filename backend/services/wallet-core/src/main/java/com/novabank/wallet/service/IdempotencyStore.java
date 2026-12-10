@@ -28,6 +28,13 @@ import com.novabank.wallet.error.FenceLostException;
 @Repository
 public class IdempotencyStore {
 
+    /**
+     * A retry of a failed retryable key waits this long before it may take the key over: the client
+     * gets the original failure back until then, so a burst of retries cannot turn one failure into
+     * a burst of attempts against Identity and Fraud. Compared in SQL, on the database clock.
+     */
+    private static final Duration RETRY_COOL_DOWN = Duration.ofSeconds(30);
+
     private final JdbcTemplate jdbc;
     private final Duration reclaimAfter;
 
@@ -120,7 +127,11 @@ public class IdempotencyStore {
 
     /**
      * Re-opens a key whose previous attempt failed retryably: it becomes RESERVED again for this
-     * request with a fresh fence token. Empty when another request already owns the key.
+     * request with a fresh fence token. Empty when another request already owns the key, or when
+     * the failure is younger than the cool-down.
+     *
+     * <p>The cool-down is part of the UPDATE, so the database clock alone decides, against the row
+     * as it is when the statement runs: a caller holding a stale read cannot reopen early.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<UUID> reopen(UUID userId, String key) {
@@ -130,8 +141,9 @@ public class IdempotencyStore {
                     failure_detail = null, response_status = null, fence_token = gen_random_uuid(),
                     updated_at = now()
                 where user_id = ? and idem_key = ? and state = 'FAILED' and retryable = true
+                  and updated_at <= now() - make_interval(secs => ?)
                 returning fence_token
-                """, userId, key);
+                """, userId, key, RETRY_COOL_DOWN.toMillis() / 1000.0);
     }
 
     /**

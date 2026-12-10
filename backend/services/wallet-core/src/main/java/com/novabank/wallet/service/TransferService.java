@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
@@ -101,8 +100,9 @@ public class TransferService {
                 fenceToken = reclaimed.get();
             }
             if ("FAILED".equals(row.state())) {
-                boolean expired = Duration.between(row.updatedAt(), Instant.now()).toSeconds() >= 30;
-                Optional<UUID> reopened = row.retryable() && expired
+                // reopen() holds the cool-down itself, on the database clock: empty means the
+                // failure is still too young to retry, and the caller gets it back.
+                Optional<UUID> reopened = row.retryable()
                         ? idempotency.reopen(userId, idempotencyKey)
                         : Optional.empty();
                 if (reopened.isEmpty()) {
