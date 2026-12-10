@@ -282,6 +282,50 @@ class RefreshRotationTest {
         assertThat(row(sessionId(token)).get("revoked_reason")).isEqualTo("ROTATED");
     }
 
+    /**
+     * A logout does not rewrite the reason of a row it did not revoke. The row was rotated behind
+     * the logout's read (the same token was in two places at once); a full-row save would turn
+     * ROTATED into LOGOUT, and reuse detection reads that reason.
+     */
+    @Test
+    void a_logout_of_a_session_rotated_behind_its_read_keeps_the_rotation_reason() {
+        AuthResponse registration = register("10");
+        UUID userId = registration.user().id();
+        String token = registration.refreshToken();
+        UUID sessionId = sessionId(token);
+        AuthSession readBeforeTheRotation = new AuthSession(sessionId, userId,
+                jwtService.hashRefreshToken(token), java.time.Instant.now().plusSeconds(3600),
+                java.time.Instant.now());
+        authService.refresh(token);
+        doReturn(java.util.Optional.of(readBeforeTheRotation))
+                .when(sessions).findByRefreshTokenHash(jwtService.hashRefreshToken(token));
+
+        authService.logout(token);
+
+        assertThat(row(sessionId).get("revoked_reason")).isEqualTo("ROTATED");
+    }
+
+    /**
+     * A user who is no longer active cannot refresh, and the refusal must not spend the token: the
+     * row stays usable so an account that is re-activated does not lose its sessions.
+     */
+    @Test
+    void an_inactive_user_refresh_is_a_403_that_leaves_the_session_untouched() {
+        AuthResponse registration = register("11");
+        UUID userId = registration.user().id();
+        String token = registration.refreshToken();
+        jdbc.update("update users set status = 'SUSPENDED' where id = ?", userId);
+
+        assertThatThrownBy(() -> authService.refresh(token))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(403);
+                    assertThat(ex.getCode()).isEqualTo("account_not_active");
+                });
+
+        assertThat(row(sessionId(token)).get("revoked_at")).isNull();
+        assertThat(usableSessions(userId)).isEqualTo(1);
+    }
+
     private AuthResponse register(String suffix) {
         return authService.register(new RegisterRequest(
                 "09010001" + suffix, "refresh" + suffix + "@novabank.vn", "Nam", PASSWORD));
