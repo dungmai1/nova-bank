@@ -167,7 +167,7 @@ class TransferConcurrencyTest {
     }
 
     @Test
-    void outbox_carries_the_display_fields_for_notifications() {
+    void outbox_carries_the_display_fields_for_notifications() throws Exception {
         UUID sender = UUID.randomUUID();
         UUID recipient = UUID.randomUUID();
         String recipientPhone = phone();
@@ -188,6 +188,11 @@ class TransferConcurrencyTest {
         assertThat(event.get("senderTransactionId").asText()).isNotBlank();
         assertThat(event.get("recipientTransactionId").asText()).isNotBlank();
         assertThat(event.get("amount").asText()).isEqualTo("10.00");
+
+        // Contract: same keys as the shared fixture the consumer is tested against.
+        JsonNode fixture = jsonMapper.readTree(java.nio.file.Files.readString(java.nio.file.Path.of(
+                System.getProperty("basedir", "."), "../../contracts/wallet.transfer-completed.v1.json")));
+        assertThat(event.propertyNames()).containsExactlyInAnyOrderElementsOf(fixture.propertyNames());
     }
 
     private void stubRecipient(UUID recipient, String phone) {

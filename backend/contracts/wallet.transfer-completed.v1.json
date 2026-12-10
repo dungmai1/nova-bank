@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "eventId": "22222222-2222-4222-8222-000000000001",
+  "eventType": "wallet.transfer-completed.v1",
+  "occurredAt": "2026-11-26T07:00:00Z",
+  "transferId": "33333333-3333-4333-8333-000000000001",
+  "reference": "TRF20261126070000ABC123",
+  "senderUserId": "11111111-1111-4111-8111-000000000001",
+  "senderName": "Nguyễn Văn Nam",
+  "recipientUserId": "11111111-1111-4111-8111-000000000002",
+  "recipientName": "Recipient",
+  "senderTransactionId": "101",
+  "recipientTransactionId": "102",
+  "amount": "25.00",
+  "currency": "VND",
+  "note": "Lunch",
+  "status": "COMPLETED",
+  "flagged": false,
+  "fraudDecision": "PASS",
+  "fraudEvaluationId": "44444444-4444-4444-8444-000000000001"
+}
