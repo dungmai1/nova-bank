@@ -64,3 +64,15 @@ jobs:
           name: surefire-reports
           path: backend/services/*/target/surefire-reports/
           if-no-files-found: ignore
+
+  backend-images:
+    name: Backend images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Build the service images (build only, no push)
+        working-directory: backend
+        run: docker compose -f infra/compose.yaml --profile apps build

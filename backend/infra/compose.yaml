@@ -63,6 +63,138 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --list
     restart: "no"
 
+  # Optional: docker compose -f infra/compose.yaml --profile apps up -d --build
+  # The five services run from backend/Dockerfile after Postgres and Kafka are healthy.
+  identity-service:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        SERVICE: identity-service
+    image: nova-bank/identity-service:local
+    profiles: ["apps"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8081
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: novabank
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-novabank}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+    ports:
+      - "8081:8081"
+
+  fraud-service:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        SERVICE: fraud-service
+    image: nova-bank/fraud-service:local
+    profiles: ["apps"]
+    environment:
+      SERVER_PORT: 8083
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+    ports:
+      - "8083:8083"
+
+  wallet-core:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        SERVICE: wallet-core
+    image: nova-bank/wallet-core:local
+    profiles: ["apps"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      identity-service:
+        condition: service_started
+      fraud-service:
+        condition: service_started
+    environment:
+      SERVER_PORT: 8082
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: novabank
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-novabank}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      IDENTITY_URL: http://identity-service:8081
+      FRAUD_URL: http://fraud-service:8083
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token}
+      GATEWAY_TOKEN: ${GATEWAY_TOKEN:-dev-gateway-token}
+    ports:
+      - "8082:8082"
+
+  notification-service:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        SERVICE: notification-service
+    image: nova-bank/notification-service:local
+    profiles: ["apps"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8084
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: novabank
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-novabank}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      GATEWAY_TOKEN: ${GATEWAY_TOKEN:-dev-gateway-token}
+    ports:
+      - "8084:8084"
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        SERVICE: api-gateway
+    image: nova-bank/api-gateway:local
+    profiles: ["apps"]
+    depends_on:
+      identity-service:
+        condition: service_started
+      wallet-core:
+        condition: service_started
+      notification-service:
+        condition: service_started
+    environment:
+      SERVER_PORT: 8080
+      MANAGEMENT_PORT: 8090
+      IDENTITY_URI: http://identity-service:8081
+      WALLET_URI: http://wallet-core:8082
+      NOTIFICATION_URI: http://notification-service:8084
+      IDENTITY_JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+      GATEWAY_TOKEN: ${GATEWAY_TOKEN:-dev-gateway-token}
+    ports:
+      - "8080:8080"
+      - "8090:8090"
+
+  # Prometheus for the containerised stack: scrapes compose service names, not the host.
+  prometheus-apps:
+    image: prom/prometheus:v3.1.0
+    container_name: nova-prometheus-apps
+    profiles: ["apps"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus/prometheus-apps.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+
   # Optional: docker compose -f infra/compose.yaml --profile observability up -d
   # The services run on the host, so Prometheus scrapes them through host.docker.internal.
   prometheus:
