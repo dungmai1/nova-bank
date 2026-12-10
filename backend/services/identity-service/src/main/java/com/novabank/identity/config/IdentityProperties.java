@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record IdentityProperties(
         Jwt jwt,
         Refresh refresh,
+        Sessions sessions,
         String internalToken,
         boolean demoSeed,
         String issuer
@@ -18,6 +19,9 @@ public record IdentityProperties(
         }
         if (refresh == null) {
             refresh = new Refresh(Duration.ofSeconds(30));
+        }
+        if (sessions == null) {
+            sessions = new Sessions(10);
         }
     }
 
@@ -42,5 +46,12 @@ public record IdentityProperties(
                 reuseGrace = Duration.ofSeconds(30);
             }
         }
+    }
+
+    /**
+     * How many refresh sessions (devices) one user may hold at once. Logging in or issuing a sibling
+     * beyond that revokes the oldest. Zero or negative turns the cap off.
+     */
+    public record Sessions(int maxPerUser) {
     }
 }

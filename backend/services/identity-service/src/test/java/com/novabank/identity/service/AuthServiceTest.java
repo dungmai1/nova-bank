@@ -56,6 +56,7 @@ class AuthServiceTest {
     final IdentityProperties properties = new IdentityProperties(
             new IdentityProperties.Jwt(Duration.ofMinutes(15), Duration.ofDays(30), null),
             new IdentityProperties.Refresh(Duration.ofSeconds(30)),
+                new IdentityProperties.Sessions(10),
             "internal", false, "novabank-identity");
 
     AuthService service;

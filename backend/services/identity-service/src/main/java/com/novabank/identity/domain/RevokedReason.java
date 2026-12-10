@@ -7,5 +7,7 @@ public enum RevokedReason {
     /** The client logged out. */
     LOGOUT,
     /** Reuse: a token was presented again outside the grace window and killed the family. */
-    REUSE
+    REUSE,
+    /** The user went over the per-user session cap and this was the oldest session. Not an attack. */
+    SESSION_CAP
 }

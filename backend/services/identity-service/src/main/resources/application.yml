@@ -50,6 +50,10 @@ nova:
     refresh:
       # A token rotated less than this ago is a client refreshing twice (two tabs), not reuse.
       reuse-grace: 30s
+    sessions:
+      # At most this many devices stay logged in; the oldest session is revoked (reason SESSION_CAP)
+      # when another logs in. 0 turns the cap off.
+      max-per-user: 10
     jwt:
       access-ttl: 15m
       refresh-ttl: 30d

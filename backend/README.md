@@ -170,7 +170,7 @@ Wallet tuning (`services/wallet-core/src/main/resources/application.yml`):
 `high-value-threshold` (50M), `max-transfer-amount` (500M), `fraud-fail-open` (false).
 
 Identity tuning (`services/identity-service/src/main/resources/application.yml`):
-`refresh.reuse-grace` (30s), `session-purge-interval-ms` (3600000), `jwt.access-ttl` (15m),
+`refresh.reuse-grace` (30s), `sessions.max-per-user` (10), `session-purge-interval-ms` (3600000), `jwt.access-ttl` (15m),
 `jwt.refresh-ttl` (30d).
 
 ## Auth sessions
@@ -183,6 +183,12 @@ whose family was already revoked - and ends every still-active session of the us
 `401 invalid_refresh_token`, so the client logs in again. The revoke is committed even though the
 call fails. Expired sessions are deleted by a scheduled purge; revoked sessions stay until they
 expire, because reuse detection reads them.
+
+A user holds at most `nova.identity.sessions.max-per-user` (10, `0` = unlimited) active sessions.
+Logging in, or a grace-window sibling, beyond that revokes the oldest session (reason
+`SESSION_CAP`) in the same transaction, under a lock on the user row so concurrent logins cannot
+overshoot. That device's next refresh is a plain `401 invalid_refresh_token` and does **not** count
+as reuse, so one more login never logs the user's other devices out.
 
 ## Transfer contract
 

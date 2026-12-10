@@ -1,6 +1,7 @@
 package com.novabank.identity.service;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -121,6 +122,8 @@ public class AuthService {
         if (!session.getExpiresAt().isAfter(now)) {
             throw rejected("refresh", "expired_or_revoked", null, invalidRefreshToken());
         }
+        // Before any session row is locked (rotation, family revoke, cap): one lock order everywhere.
+        users.findByIdForUpdate(session.getUserId());
         if (session.getRevokedAt() != null) {
             return refreshRevokedSession(session.getId(), now);
         }
@@ -139,6 +142,10 @@ public class AuthService {
     private AuthResponse refreshRevokedSession(UUID sessionId, Instant now) {
         AuthSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> rejected("refresh", "unknown_token", null, invalidRefreshToken()));
+        if (session.getRevokedReason() == RevokedReason.SESSION_CAP) {
+            // pushed out by the cap when another device logged in: that device is gone, nobody is attacked
+            throw rejected("refresh", "session_cap_revoked", null, invalidRefreshToken());
+        }
         Instant revokedAt = session.getRevokedAt();
         boolean rotatedRecently = revokedAt != null
                 && session.getRevokedReason() == RevokedReason.ROTATED
@@ -223,7 +230,27 @@ public class AuthService {
         return identifier.length() <= 4 ? "****" : "****" + identifier.substring(identifier.length() - 4);
     }
 
+    /**
+     * Keeps the user at or below the session cap, counting the session about to be inserted. Runs in
+     * the caller's transaction, under the user row lock, so concurrent logins cannot all see room.
+     */
+    private void enforceSessionCap(UUID userId, Instant now) {
+        int cap = properties.sessions().maxPerUser();
+        if (cap <= 0) {
+            return;
+        }
+        users.findByIdForUpdate(userId);
+        List<AuthSession> active = sessions.findActiveOldestFirst(userId, now);
+        int surplus = active.size() - cap + 1;
+        for (int i = 0; i < surplus; i++) {
+            if (sessions.revokeIfActive(active.get(i).getId(), now, RevokedReason.SESSION_CAP) == 1) {
+                audit("session_cap", "revoked", null, null);
+            }
+        }
+    }
+
     private AuthResponse issue(User user, Instant now) {
+        enforceSessionCap(user.getId(), now);
         JwtService.IssuedToken access = jwtService.issueAccessToken(user, now);
         String refreshToken = jwtService.newRefreshToken();
         AuthSession session = new AuthSession(

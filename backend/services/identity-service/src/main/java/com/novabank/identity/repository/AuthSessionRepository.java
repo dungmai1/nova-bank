@@ -1,6 +1,7 @@
 package com.novabank.identity.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,6 +33,11 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, UUID> 
             + "where s.userId = :userId and s.revokedAt is null")
     int revokeAllActiveForUser(@Param("userId") UUID userId, @Param("now") Instant now,
                                @Param("reason") RevokedReason reason);
+
+    /** The sessions that still work, oldest first: the cap revokes from the front. */
+    @Query("select s from AuthSession s where s.userId = :userId and s.revokedAt is null "
+            + "and s.expiresAt > :now order by s.createdAt asc, s.id asc")
+    List<AuthSession> findActiveOldestFirst(@Param("userId") UUID userId, @Param("now") Instant now);
 
     /** Only expired rows go: a revoked session inside its lifetime is still evidence of reuse. */
     @Modifying
