@@ -63,6 +63,9 @@ nova:
     kafka-topic: wallet.transfer-completed.v1
     outbox:
       poll-interval-ms: 500
+      purge-interval-ms: 3600000
+      # PUBLISHED rows older than this are deleted; PENDING and FAILED rows never are.
+      retention: 7d
 
 logging:
   pattern:
