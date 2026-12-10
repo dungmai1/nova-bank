@@ -35,6 +35,9 @@ import com.novabank.identity.security.JwtService;
 import com.novabank.identity.web.dto.AuthDtos.LoginRequest;
 import com.novabank.identity.web.dto.AuthDtos.RegisterRequest;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
@@ -48,6 +51,7 @@ class AuthServiceTest {
     JwtService jwtService;
 
     final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
+    final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final IdentityProperties properties = new IdentityProperties(
             new IdentityProperties.Jwt(Duration.ofMinutes(15), Duration.ofDays(30)),
             "internal", false, "novabank-identity");
@@ -57,7 +61,7 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AuthService(users, sessions, encoder, jwtService, properties);
+        service = new AuthService(users, sessions, encoder, jwtService, properties, meters);
         user = new User(UUID.randomUUID(), "0901000001", "nam@novabank.vn", "Nam",
                 encoder.encode(PASSWORD), UserStatus.ACTIVE, Tier.GOLD, KycStatus.VERIFIED, Instant.now());
     }
@@ -149,6 +153,21 @@ class AuthServiceTest {
                     });
         }
         verify(sessions, never()).save(any());
+        assertThat(count("refresh", "failure")).isEqualTo(3.0);
+    }
+
+    @Test
+    void a_wrong_password_is_counted_as_a_failed_login_and_a_good_one_as_a_success() {
+        when(users.findByPhone("0901000001")).thenReturn(Optional.of(user));
+        tokensCanBeIssued();
+
+        assertThatThrownBy(() -> service.login(new LoginRequest("0901000001", "wrong-password1")))
+                .isInstanceOf(ApiException.class);
+        assertThat(count("login", "failure")).isEqualTo(1.0);
+
+        service.login(new LoginRequest("0901000001", PASSWORD));
+
+        assertThat(count("login", "success")).isEqualTo(1.0);
     }
 
     @Test
@@ -161,5 +180,19 @@ class AuthServiceTest {
         service.logout("refresh");
 
         assertThat(session.isUsable(Instant.now())).isFalse();
+        assertThat(count("logout", "success")).isEqualTo(1.0);
+    }
+
+    @Test
+    void the_audited_identifier_keeps_no_phone_number_or_mailbox_in_clear() {
+        assertThat(AuthService.mask("0901000001")).doesNotContain("0901000001").doesNotContain("090100");
+        assertThat(AuthService.mask("nam@novabank.vn")).doesNotContain("nam@novabank.vn").doesNotContain("nam@");
+        assertThat(AuthService.mask(null)).isEqualTo("-");
+    }
+
+    /** A meter nobody has touched yet has no count; only the events that happened are counted. */
+    private double count(String type, String result) {
+        Counter counter = meters.find("auth.events").tags("type", type, "result", result).counter();
+        return counter == null ? 0.0 : counter.count();
     }
 }

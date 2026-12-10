@@ -4,7 +4,8 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,22 +26,31 @@ import com.novabank.identity.web.dto.AuthDtos.LoginRequest;
 import com.novabank.identity.web.dto.AuthDtos.RegisterRequest;
 import com.novabank.identity.web.dto.AuthDtos.UserView;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
+    /** Every authentication attempt lands here; a dashboard and an operator read it. */
+    private static final String AUTH_EVENTS = "auth.events";
 
     private final UserRepository users;
     private final AuthSessionRepository sessions;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final IdentityProperties properties;
+    private final MeterRegistry meterRegistry;
 
     public AuthService(UserRepository users, AuthSessionRepository sessions, PasswordEncoder passwordEncoder,
-                       JwtService jwtService, IdentityProperties properties) {
+                       JwtService jwtService, IdentityProperties properties, MeterRegistry meterRegistry) {
         this.users = users;
         this.sessions = sessions;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.properties = properties;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional
@@ -65,6 +75,7 @@ public class AuthService {
                 KycStatus.VERIFIED,
                 now);
         users.save(user);
+        audit("register", "success", null, phone);
         return issue(user, now);
     }
 
@@ -74,32 +85,40 @@ public class AuthService {
         User user = (identifier.contains("@")
                 ? users.findByEmailIgnoreCase(identifier)
                 : users.findByPhone(normalizePhone(identifier)))
-                .orElseThrow(() -> ApiException.unauthorized("invalid_credentials",
-                        "Invalid credentials"));
+                .orElseThrow(() -> rejected("login", "unknown_identifier", identifier,
+                        ApiException.unauthorized("invalid_credentials", "Invalid credentials")));
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
-            throw ApiException.unauthorized("invalid_credentials", "Invalid credentials");
+            throw rejected("login", "wrong_password", identifier,
+                    ApiException.unauthorized("invalid_credentials", "Invalid credentials"));
         }
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw ApiException.forbidden("account_not_active", "Account is not active");
+            throw rejected("login", "account_not_active", identifier,
+                    ApiException.forbidden("account_not_active", "Account is not active"));
         }
-        return issue(user, Instant.now());
+        AuthResponse response = issue(user, Instant.now());
+        audit("login", "success", null, user.getPhone());
+        return response;
     }
 
     @Transactional
     public AuthResponse refresh(String refreshToken) {
         String hash = jwtService.hashRefreshToken(refreshToken);
         AuthSession session = sessions.findByRefreshTokenHash(hash)
-                .orElseThrow(() -> ApiException.unauthorized("invalid_refresh_token",
-                        "Refresh token is invalid or expired"));
+                .orElseThrow(() -> rejected("refresh", "unknown_token", null,
+                        ApiException.unauthorized("invalid_refresh_token",
+                                "Refresh token is invalid or expired")));
         Instant now = Instant.now();
         if (!session.isUsable(now)) {
-            throw ApiException.unauthorized("invalid_refresh_token", "Refresh token is invalid or expired");
+            throw rejected("refresh", "expired_or_revoked", null,
+                    ApiException.unauthorized("invalid_refresh_token", "Refresh token is invalid or expired"));
         }
         User user = users.findById(session.getUserId())
-                .orElseThrow(() -> ApiException.unauthorized("invalid_refresh_token", "User no longer exists"));
+                .orElseThrow(() -> rejected("refresh", "user_missing", null,
+                        ApiException.unauthorized("invalid_refresh_token", "User no longer exists")));
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw ApiException.forbidden("account_not_active", "Account is not active");
+            throw rejected("refresh", "account_not_active", null,
+                    ApiException.forbidden("account_not_active", "Account is not active"));
         }
         session.revoke(now);
         sessions.save(session);
@@ -112,6 +131,7 @@ public class AuthService {
                 .ifPresent(session -> {
                     session.revoke(Instant.now());
                     sessions.save(session);
+                    audit("logout", "success", null, null);
                 });
     }
 
@@ -134,6 +154,32 @@ public class AuthService {
         User user = users.findById(userId)
                 .orElseThrow(() -> ApiException.notFound("user_not_found", "User not found"));
         return toInternalView(user);
+    }
+
+    private ApiException rejected(String type, String reason, String identifier, ApiException failure) {
+        audit(type, "failure", reason, identifier);
+        return failure;
+    }
+
+    /**
+     * One counter and one log line per authentication event: what happened, to whom (masked), why.
+     * Never the password or the token, and never a phone number or e-mail in clear.
+     */
+    private void audit(String type, String result, String reason, String identifier) {
+        meterRegistry.counter(AUTH_EVENTS, "type", type, "result", result).increment();
+        log.info("auth.event type={} result={} reason={} identifier={}",
+                type, result, reason == null ? "-" : reason, mask(identifier));
+    }
+
+    static String mask(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            return "-";
+        }
+        int at = identifier.indexOf('@');
+        if (at > 0) {
+            return identifier.charAt(0) + "***" + identifier.substring(at);
+        }
+        return identifier.length() <= 4 ? "****" : "****" + identifier.substring(identifier.length() - 4);
     }
 
     private AuthResponse issue(User user, Instant now) {
