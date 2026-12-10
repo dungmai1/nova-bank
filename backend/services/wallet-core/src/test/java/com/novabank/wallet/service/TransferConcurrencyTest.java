@@ -415,6 +415,53 @@ class TransferConcurrencyTest {
                 .containsEntry("indisready", true);
     }
 
+    @Test
+    void a_failed_retryable_key_reopens_only_after_its_cool_down() {
+        UUID user = UUID.randomUUID();
+        IdempotencyStore store = new IdempotencyStore(jdbc, Duration.ofMinutes(5));
+
+        UUID cooling = seedFailed(user, "cooling", Duration.ofSeconds(29));
+        assertThat(store.reopen(user, "cooling"))
+                .as("inside the cool-down the retry must get the replayed failure back")
+                .isEmpty();
+        Map<String, Object> unchanged = jdbc.queryForMap(
+                "select state, retryable, fence_token from idempotency_keys where user_id = ? and idem_key = ?",
+                user, "cooling");
+        assertThat(unchanged.get("state")).isEqualTo("FAILED");
+        assertThat(unchanged.get("retryable")).isEqualTo(true);
+        assertThat(unchanged.get("fence_token")).isEqualTo(cooling);
+
+        UUID cooled = seedFailed(user, "cooled", Duration.ofSeconds(31));
+        UUID reopened = store.reopen(user, "cooled").orElseThrow();
+        assertThat(reopened).as("a new fence token for the retrying request").isNotEqualTo(cooled);
+        Map<String, Object> row = jdbc.queryForMap(
+                "select state, retryable, failure_code, fence_token from idempotency_keys"
+                        + " where user_id = ? and idem_key = ?", user, "cooled");
+        assertThat(row.get("state")).isEqualTo("RESERVED");
+        assertThat(row.get("retryable")).isEqualTo(false);
+        assertThat(row.get("failure_code")).isNull();
+        assertThat(row.get("fence_token")).isEqualTo(reopened);
+    }
+
+    @Test
+    void the_cool_down_is_judged_on_the_row_in_the_database_not_on_an_earlier_read() {
+        UUID user = UUID.randomUUID();
+        IdempotencyStore store = new IdempotencyStore(jdbc, Duration.ofMinutes(5));
+        seedFailed(user, "refreshed", Duration.ofSeconds(45));
+
+        // A snapshot that says "old" by any clock; the row itself is then retried and refreshes.
+        IdempotencyStore.Row snapshot = store.find(user, "refreshed").orElseThrow();
+        assertThat(Duration.between(snapshot.updatedAt(), Instant.now())).isGreaterThan(Duration.ofSeconds(30));
+        jdbc.update("""
+                update idempotency_keys set updated_at = now() where user_id = ? and idem_key = ?
+                """, user, "refreshed");
+
+        assertThat(store.reopen(user, "refreshed"))
+                .as("the cool-down runs against updated_at as it is now, not against the read")
+                .isEmpty();
+        assertThat(state(user, "refreshed")).isEqualTo("FAILED");
+    }
+
     private String requestHashOf(UUID sender, String key, String recipientPhone) {
         transfers.initiate(sender, "Sender", "0900000001", "STANDARD", key,
                 request(recipientPhone, "25.00"));
@@ -436,6 +483,21 @@ class TransferConcurrencyTest {
                 """,
                 UUID.randomUUID(), "TRF" + UUID.randomUUID().toString().replace("-", "").substring(0, 20),
                 key, sender, senderWalletId, UUID.randomUUID(), recipientWalletId);
+    }
+
+    /** A FAILED row that a retry may reopen, aged on the database clock so the JVM clock is not
+     * what decides it. Returns the fence token the failed attempt held. */
+    private UUID seedFailed(UUID user, String key, Duration age) {
+        UUID fence = UUID.randomUUID();
+        double seconds = age.toMillis() / 1000.0;
+        jdbc.update("""
+                insert into idempotency_keys
+                    (user_id, idem_key, request_hash, state, retryable, response_status, failure_code,
+                     failure_detail, fence_token, created_at, updated_at)
+                values (?, ?, 'hash', 'FAILED', true, 503, 'fraud_unavailable', 'down', ?,
+                        now() - make_interval(secs => ?), now() - make_interval(secs => ?))
+                """, user, key, fence, seconds, seconds);
+        return fence;
     }
 
     private void seedReserved(UUID sender, String key, String requestHash, Duration age) {
