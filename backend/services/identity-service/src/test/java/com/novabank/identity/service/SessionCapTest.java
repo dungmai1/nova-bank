@@ -143,10 +143,11 @@ class SessionCapTest {
             AuthResponse first = authService.register(new RegisterRequest(
                     "09020000" + suffix, "cap" + suffix + "@novabank.vn", "Nam", PASSWORD));
             UUID userId = first.user().id();
-            String replayed = first.refreshToken();
-            String oldest = authService.refresh(replayed).refreshToken();   // rotates `replayed`
-            authService.refresh(replayed);                                   // grace sibling
-            authService.refresh(replayed);                                   // grace sibling
+            String oldest = first.refreshToken();
+            // rotated seconds ago, so its one sibling is still unclaimed
+            String replayed = login(suffix).refreshToken();
+            authService.refresh(replayed);
+            login(suffix);
             assertThat(activeSessions(userId)).isEqualTo(CAP);
 
             List<Object> outcomes = runConcurrentlyAllowingFailure(

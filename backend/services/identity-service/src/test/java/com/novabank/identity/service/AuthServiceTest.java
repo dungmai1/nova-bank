@@ -168,8 +168,9 @@ class AuthServiceTest {
 
         service.logout("refresh");
 
-        assertThat(session.getRevokedAt()).isNotNull();
-        assertThat(session.getRevokedReason()).isEqualTo(RevokedReason.LOGOUT);
+        // the revoke is a conditional UPDATE, so a row revoked meanwhile keeps its own reason
+        verify(sessions).revokeIfActive(eq(session.getId()), any(), eq(RevokedReason.LOGOUT));
+        verify(sessions, never()).save(any());
         assertThat(count("logout", "success")).isEqualTo(1.0);
     }
 
