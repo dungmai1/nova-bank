@@ -227,6 +227,61 @@ class RefreshRotationTest {
         assertThat(row(sessionId(rotated)).get("revoked_reason")).isEqualTo("REUSE");
     }
 
+    /**
+     * A rotated token must not outlive the family it belongs to. An attacker refreshes a stolen
+     * token and rotates the result, so the newest session is its own; the victim then presents the
+     * stolen token past the grace window, which revokes everything. The attacker's older token is
+     * still inside its own grace window, but the successor it would claim a sibling from is dead:
+     * that is reuse, not a second chance.
+     */
+    @Test
+    void a_grace_sibling_is_refused_when_reuse_already_revoked_its_successor() {
+        AuthResponse registration = register("8");
+        UUID userId = registration.user().id();
+        String stolen = registration.refreshToken();
+        String attackerFirst = authService.refresh(stolen).refreshToken();
+        String attackerSecond = authService.refresh(attackerFirst).refreshToken();
+        // the victim comes back with the stolen token after the grace window
+        jdbc.update("update auth_sessions set revoked_at = now() - interval '1 hour' where id = ?",
+                sessionId(stolen));
+
+        assertThatThrownBy(() -> authService.refresh(stolen))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(401);
+                    assertThat(ex.getCode()).isEqualTo("invalid_refresh_token");
+                });
+        assertThat(usableSessions(userId)).isZero();
+
+        // seconds after its own rotation, so inside the grace window: still refuse and stay revoked
+        assertThatThrownBy(() -> authService.refresh(attackerFirst))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(401);
+                    assertThat(ex.getCode()).isEqualTo("invalid_refresh_token");
+                });
+        assertThat(usableSessions(userId)).isZero();
+        assertThat(row(sessionId(attackerSecond)).get("revoked_reason")).isEqualTo("REUSE");
+    }
+
+    /** One rotation buys one sibling: a second replay inside the same grace window is reuse. */
+    @Test
+    void a_second_replay_inside_the_grace_window_is_reuse_and_revokes_the_family() {
+        AuthResponse registration = register("9");
+        UUID userId = registration.user().id();
+        String token = registration.refreshToken();
+        String rotated = authService.refresh(token).refreshToken();
+        authService.refresh(token);
+
+        assertThatThrownBy(() -> authService.refresh(token))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(401);
+                    assertThat(ex.getCode()).isEqualTo("invalid_refresh_token");
+                });
+
+        assertThat(usableSessions(userId)).isZero();
+        assertThat(row(sessionId(rotated)).get("revoked_reason")).isEqualTo("REUSE");
+        assertThat(row(sessionId(token)).get("revoked_reason")).isEqualTo("ROTATED");
+    }
+
     private AuthResponse register(String suffix) {
         return authService.register(new RegisterRequest(
                 "09010001" + suffix, "refresh" + suffix + "@novabank.vn", "Nam", PASSWORD));
