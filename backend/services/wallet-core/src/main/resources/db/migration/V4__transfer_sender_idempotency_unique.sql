@@ -19,9 +19,9 @@
 --       from transfers group by 1, 2 having count(*) > 1;
 --   * if any exist, CONCURRENTLY fails, leaves an INVALID index (indisvalid = false) that enforces
 --     nothing, and Flyway records the migration as failed (it cannot roll back, there is no
---     transaction). IF NOT EXISTS then makes a plain retry a no-op: the next run sees the name,
---     does nothing, and the migration passes with an index that refuses nothing. So after that
---     failure, drop the leftover and repair before retrying:
+--     transaction). There is deliberately no IF NOT EXISTS: a retry on top of the leftover fails
+--     loudly instead of passing with an index that refuses nothing. After the failure, drop the
+--     leftover and repair before retrying:
 --       drop index concurrently if exists ux_transfers_sender_idempotency;
 --       flyway repair   -- or: delete from flyway_schema_history where version = '4';
 --   * duplicates are money history and are never deleted here. Decide them by hand: they mean two
@@ -29,5 +29,5 @@
 --
 -- The index also serves lookups by (sender_user_id, idempotency_key) -- the idempotent replay path
 -- and support queries -- which previously scanned ix_transfers_sender.
-CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ux_transfers_sender_idempotency
+CREATE UNIQUE INDEX CONCURRENTLY ux_transfers_sender_idempotency
     ON transfers (sender_user_id, idempotency_key);
