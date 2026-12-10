@@ -6,11 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -44,7 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The tests that matter for money: two concurrent debits cannot overdraw, a replayed
- * Idempotency-Key cannot debit twice, and the outbox carries what the notification consumer needs.
+ * Idempotency-Key cannot debit twice, an abandoned reservation can be reclaimed but a slow original
+ * still cannot move money twice, and the outbox carries what the notification consumer needs.
  *
  * <p>Runs against a real PostgreSQL container. On machines without Docker the class is skipped;
  * the queries use FOR UPDATE and jsonb, so H2 would not prove anything.
@@ -229,6 +232,139 @@ class TransferConcurrencyTest {
         assertThat(row.get("state")).isEqualTo("FAILED");
         assertThat(row.get("failure_code")).isEqualTo("sender_inactive");
         assertThat(row.get("retryable")).isEqualTo(false);
+    }
+
+    @Test
+    void an_abandoned_reservation_is_reclaimed_and_the_retry_completes() {
+        UUID sender = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        String recipientPhone = phone();
+        Wallet senderWallet = walletService.internalCredit(sender, new BigDecimal("100.00"), "funding");
+        stubRecipient(recipient, recipientPhone);
+        stubActiveSender(sender);
+        String hash = requestHashOf(sender, "hash-probe-" + UUID.randomUUID(), recipientPhone);
+
+        String key = "abandoned-" + UUID.randomUUID();
+        seedReserved(sender, key, hash, Duration.ofMinutes(10));
+
+        TransferService.TransferOutcome outcome = transfers.initiate(sender, "Sender", "0900000001",
+                "STANDARD", key, request(recipientPhone, "25.00"));
+
+        assertThat(outcome.replay()).isFalse();
+        assertThat(balance(senderWallet.getId())).isEqualByComparingTo("50.00");
+        assertThat(jdbc.queryForObject("select count(*) from transfers where sender_user_id = ?",
+                Integer.class, sender)).isEqualTo(2);
+        assertThat(state(sender, key)).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void a_fresh_reservation_still_answers_request_in_progress() {
+        UUID sender = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        String recipientPhone = phone();
+        Wallet senderWallet = walletService.internalCredit(sender, new BigDecimal("100.00"), "funding");
+        stubRecipient(recipient, recipientPhone);
+        stubActiveSender(sender);
+        String hash = requestHashOf(sender, "hash-probe-" + UUID.randomUUID(), recipientPhone);
+
+        String key = "fresh-" + UUID.randomUUID();
+        seedReserved(sender, key, hash, Duration.ZERO);
+
+        assertThatThrownBy(() -> transfers.initiate(sender, "Sender", "0900000001", "STANDARD", key,
+                request(recipientPhone, "25.00")))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(ex.getCode()).isEqualTo("request_in_progress");
+                });
+
+        assertThat(balance(senderWallet.getId())).isEqualByComparingTo("75.00");
+        assertThat(jdbc.queryForObject("select count(*) from transfers where sender_user_id = ?",
+                Integer.class, sender)).isEqualTo(1);
+        assertThat(state(sender, key)).isEqualTo("RESERVED");
+    }
+
+    @Test
+    void a_slow_original_cannot_move_money_after_its_key_was_reclaimed() throws Exception {
+        UUID sender = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        String recipientPhone = phone();
+        Wallet senderWallet = walletService.internalCredit(sender, new BigDecimal("100.00"), "funding");
+        stubRecipient(recipient, recipientPhone);
+        stubActiveSender(sender);
+
+        CountDownLatch inFraud = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        when(fraud.evaluate(any())).thenAnswer(invocation -> {
+            if (calls.incrementAndGet() == 1) {
+                inFraud.countDown();
+                release.await(10, TimeUnit.SECONDS);
+            }
+            return new FraudClient.FraudEvaluation(UUID.randomUUID(), "PASS", 5, List.of());
+        });
+
+        String key = "fenced-" + UUID.randomUUID();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        Future<Object> original = pool.submit(() -> {
+            try {
+                return transfers.initiate(sender, "Sender", "0900000001", "STANDARD", key,
+                        request(recipientPhone, "25.00"));
+            } catch (RuntimeException e) {
+                return e;
+            }
+        });
+        assertThat(inFraud.await(10, TimeUnit.SECONDS)).isTrue();
+
+        // The original request is alive but slow; its reservation is older than the threshold.
+        jdbc.update("""
+                update idempotency_keys set updated_at = now() - interval '10 minutes'
+                where user_id = ? and idem_key = ?
+                """, sender, key);
+
+        TransferService.TransferOutcome reclaimer = transfers.initiate(sender, "Sender", "0900000001",
+                "STANDARD", key, request(recipientPhone, "25.00"));
+        assertThat(reclaimer.replay()).isFalse();
+
+        release.countDown();
+        Object slow = original.get(10, TimeUnit.SECONDS);
+        pool.shutdownNow();
+
+        assertThat(slow).isInstanceOfSatisfying(ApiException.class, ex -> {
+            assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(ex.getCode()).isEqualTo("request_in_progress");
+        });
+        assertThat(jdbc.queryForObject("select count(*) from transfers where sender_user_id = ?",
+                Integer.class, sender)).isEqualTo(1);
+        assertThat(balance(senderWallet.getId())).isEqualByComparingTo("75.00");
+        assertThat(jdbc.queryForObject(
+                "select count(*) from ledger_entries where wallet_id = ? and direction = 'DEBIT'",
+                Integer.class, senderWallet.getId())).isEqualTo(1);
+        assertThat(state(sender, key)).isEqualTo("COMPLETED");
+    }
+
+    /** Runs one real transfer so the seeded row carries exactly the hash the service computes. */
+    private String requestHashOf(UUID sender, String key, String recipientPhone) {
+        transfers.initiate(sender, "Sender", "0900000001", "STANDARD", key,
+                request(recipientPhone, "25.00"));
+        return jdbc.queryForObject(
+                "select request_hash from idempotency_keys where user_id = ? and idem_key = ?",
+                String.class, sender, key);
+    }
+
+    private void seedReserved(UUID sender, String key, String requestHash, Duration age) {
+        double seconds = age.toSeconds();
+        jdbc.update("""
+                insert into idempotency_keys
+                    (user_id, idem_key, request_hash, state, retryable, created_at, updated_at)
+                values (?, ?, ?, 'RESERVED', false, now() - make_interval(secs => ?),
+                        now() - make_interval(secs => ?))
+                """, sender, key, requestHash, seconds, seconds);
+    }
+
+    private String state(UUID sender, String key) {
+        return jdbc.queryForObject(
+                "select state from idempotency_keys where user_id = ? and idem_key = ?",
+                String.class, sender, key);
     }
 
     private void stubRecipient(UUID recipient, String phone) {

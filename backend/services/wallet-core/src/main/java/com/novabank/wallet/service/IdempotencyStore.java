@@ -10,10 +10,18 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.novabank.wallet.error.FenceLostException;
+
 /**
  * Idempotency reservation happens before any remote call, so a retry with the same key can
  * never move money twice. The row is completed atomically with the transfer in the executor
  * transaction; failures store a replayable problem response.
+ *
+ * <p>Every reservation carries a fence token. Reserve, reopen and reclaim each issue a fresh one,
+ * and only the holder of the current token can complete or fail the row. That is what lets a
+ * reservation abandoned by a dead process be reclaimed after a threshold while a request that is
+ * merely slow still cannot commit: its token is stale, its update matches no row, and the money
+ * transaction it is inside rolls back.
  */
 @Repository
 public class IdempotencyStore {
@@ -34,6 +42,7 @@ public class IdempotencyStore {
             String failureCode,
             String failureDetail,
             boolean retryable,
+            UUID fenceToken,
             Instant updatedAt
     ) {
     }
@@ -57,7 +66,7 @@ public class IdempotencyStore {
     public Optional<Row> find(UUID userId, String key) {
         List<Row> rows = jdbc.query("""
                 select user_id, idem_key, request_hash, state, transfer_id, response_status,
-                       failure_code, failure_detail, retryable, updated_at
+                       failure_code, failure_detail, retryable, fence_token, updated_at
                 from idempotency_keys
                 where user_id = ? and idem_key = ?
                 """,
@@ -71,43 +80,57 @@ public class IdempotencyStore {
                         rs.getString("failure_code"),
                         rs.getString("failure_detail"),
                         rs.getBoolean("retryable"),
+                        rs.getObject("fence_token", UUID.class),
                         rs.getTimestamp("updated_at").toInstant()),
                 userId, key);
         return rows.stream().findFirst();
     }
 
-    /** Joins the caller's transaction: the transfer and idempotency completion commit together. */
-    public void complete(UUID userId, String key, UUID transferId, int responseStatus) {
+    /**
+     * Joins the caller's transaction: the transfer and idempotency completion commit together.
+     * The fence token must still be the one this request was given.
+     */
+    public void complete(UUID userId, String key, UUID transferId, int responseStatus, UUID fenceToken) {
         int updated = jdbc.update("""
                 update idempotency_keys
                 set state = 'COMPLETED', transfer_id = ?, response_status = ?,
                     failure_code = null, failure_detail = null, retryable = false, updated_at = now()
-                where user_id = ? and idem_key = ? and state = 'RESERVED'
-                """, transferId, responseStatus, userId, key);
+                where user_id = ? and idem_key = ? and state = 'RESERVED' and fence_token = ?
+                """, transferId, responseStatus, userId, key, fenceToken);
         if (updated != 1) {
-            throw new IllegalStateException("Idempotency reservation is no longer active");
+            throw new FenceLostException("Idempotency reservation is no longer held by this request");
         }
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void fail(UUID userId, String key, int responseStatus, String code, String detail,
-                     boolean retryable) {
+                     boolean retryable, UUID fenceToken) {
         jdbc.update("""
                 update idempotency_keys
                 set state = 'FAILED', response_status = ?, failure_code = ?, failure_detail = ?,
                     retryable = ?, updated_at = now()
-                where user_id = ? and idem_key = ? and state = 'RESERVED'
-                """, responseStatus, code, detail, retryable, userId, key);
+                where user_id = ? and idem_key = ? and state = 'RESERVED' and fence_token = ?
+                """, responseStatus, code, detail, retryable, userId, key, fenceToken);
     }
 
+    /**
+     * Re-opens a key whose previous attempt failed retryably: it becomes RESERVED again for this
+     * request with a fresh fence token. Empty when another request already owns the key.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean reopen(UUID userId, String key) {
-        int updated = jdbc.update("""
+    public Optional<UUID> reopen(UUID userId, String key) {
+        return rotate("""
                 update idempotency_keys
                 set state = 'RESERVED', retryable = false, failure_code = null,
-                    failure_detail = null, response_status = null, updated_at = now()
+                    failure_detail = null, response_status = null, fence_token = gen_random_uuid(),
+                    updated_at = now()
                 where user_id = ? and idem_key = ? and state = 'FAILED' and retryable = true
+                returning fence_token
                 """, userId, key);
-        return updated == 1;
+    }
+
+    private Optional<UUID> rotate(String sql, Object... args) {
+        List<UUID> tokens = jdbc.query(sql, (rs, i) -> rs.getObject(1, UUID.class), args);
+        return tokens.stream().findFirst();
     }
 }

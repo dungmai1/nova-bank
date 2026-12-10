@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +26,7 @@ import com.novabank.wallet.config.WalletProperties;
 import com.novabank.wallet.domain.Transfer;
 import com.novabank.wallet.domain.Wallet;
 import com.novabank.wallet.error.ApiException;
+import com.novabank.wallet.error.FenceLostException;
 import com.novabank.wallet.repository.LedgerEntryRepository;
 import com.novabank.wallet.repository.TransferRepository;
 import com.novabank.wallet.web.dto.TransferDtos.Counterparty;
@@ -73,6 +75,7 @@ public class TransferService {
         String requestHash = hashRequest(recipientPhone, request.amount(), currency, request.note());
         IdempotencyStore.Reservation reservation = idempotency.reserve(userId, idempotencyKey, requestHash);
         IdempotencyStore.Row row = reservation.row();
+        UUID fenceToken = row.fenceToken();
 
         if (!reservation.inserted()) {
             if (!row.requestHash().equals(requestHash)) {
@@ -88,9 +91,13 @@ public class TransferService {
             }
             if ("FAILED".equals(row.state())) {
                 boolean expired = Duration.between(row.updatedAt(), Instant.now()).toSeconds() >= 30;
-                if (!(row.retryable() && expired && idempotency.reopen(userId, idempotencyKey))) {
+                Optional<UUID> reopened = row.retryable() && expired
+                        ? idempotency.reopen(userId, idempotencyKey)
+                        : Optional.empty();
+                if (reopened.isEmpty()) {
                     throw replayFailure(row);
                 }
+                fenceToken = reopened.get();
             }
         }
 
@@ -162,6 +169,7 @@ public class TransferService {
                     currency,
                     request.note(),
                     idempotencyKey,
+                    fenceToken,
                     requestHash,
                     flagged,
                     decision,
@@ -171,13 +179,30 @@ public class TransferService {
                     toResponse(result.transfer(), userId, String.valueOf(result.transactionId())), false);
         } catch (ApiException ex) {
             idempotency.fail(userId, idempotencyKey, ex.getStatus().value(), ex.getCode(),
-                    ex.getMessage(), ex.isRetryable());
+                    ex.getMessage(), ex.isRetryable(), fenceToken);
             throw ex;
         } catch (RuntimeException ex) {
+            if (fenceLost(ex)) {
+                // A retry reclaimed this key while this request was in flight: the money
+                // transaction has already rolled back whole, and the row now belongs to the
+                // request that reclaimed it.
+                throw ApiException.conflict("request_in_progress",
+                        "This request lost its Idempotency-Key to a retry; nothing was moved");
+            }
             idempotency.fail(userId, idempotencyKey, 500, "internal_error",
-                    "Unexpected error while processing transfer", true);
+                    "Unexpected error while processing transfer", true, fenceToken);
             throw ex;
         }
+    }
+
+    /** The executor's transaction boundary wraps it, so look through the cause chain. */
+    private static boolean fenceLost(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof FenceLostException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void requireActiveSender(UUID userId) {

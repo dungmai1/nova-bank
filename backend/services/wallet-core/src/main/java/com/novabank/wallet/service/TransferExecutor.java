@@ -125,7 +125,8 @@ public class TransferExecutor {
                 payload(eventId, transfer, entries.get(0).getId(), entries.get(1).getId()),
                 now));
 
-        idempotency.complete(command.senderUserId(), command.idempotencyKey(), transferId, 201);
+        idempotency.complete(command.senderUserId(), command.idempotencyKey(), transferId, 201,
+                command.idempotencyFence());
         return new Result(transfer, entries.get(0).getId());
     }
 
@@ -180,6 +181,7 @@ public class TransferExecutor {
             String currency,
             String note,
             String idempotencyKey,
+            UUID idempotencyFence,
             String requestHash,
             boolean flagged,
             String fraudDecision,

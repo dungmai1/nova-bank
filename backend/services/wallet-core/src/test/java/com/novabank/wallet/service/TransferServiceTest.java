@@ -122,7 +122,7 @@ class TransferServiceTest {
         assertThat(outcome.response().reference()).isEqualTo(transfer.getReference());
         verify(executor, never()).execute(any());
         verify(idempotency, never()).fail(any(), anyString(), anyInt(), anyString(), anyString(),
-                org.mockito.ArgumentMatchers.anyBoolean());
+                org.mockito.ArgumentMatchers.anyBoolean(), any());
     }
 
     @Test
@@ -156,7 +156,7 @@ class TransferServiceTest {
         verify(walletService, never()).ensurePaymentWallet(any());
         verify(fraud, never()).evaluate(any());
         verify(executor, never()).execute(any());
-        verify(idempotency).fail(eq(SENDER), eq(KEY), eq(403), eq("sender_inactive"), anyString(), eq(false));
+        verify(idempotency).fail(eq(SENDER), eq(KEY), eq(403), eq("sender_inactive"), anyString(), eq(false), any());
     }
 
     @Test
@@ -197,7 +197,7 @@ class TransferServiceTest {
                     assertThat(ex.getReasons()).contains("amount_above_block_limit");
                 });
         verify(executor, never()).execute(any());
-        verify(idempotency).fail(eq(SENDER), eq(KEY), eq(403), eq("fraud_blocked"), anyString(), eq(false));
+        verify(idempotency).fail(eq(SENDER), eq(KEY), eq(403), eq("fraud_blocked"), anyString(), eq(false), any());
     }
 
     @Test
@@ -218,7 +218,7 @@ class TransferServiceTest {
                     assertThat(ex.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
                     assertThat(ex.isRetryable()).isTrue();
                 });
-        verify(idempotency).fail(eq(SENDER), eq(KEY), eq(503), eq("fraud_unavailable"), anyString(), eq(true));
+        verify(idempotency).fail(eq(SENDER), eq(KEY), eq(503), eq("fraud_unavailable"), anyString(), eq(true), any());
     }
 
     private IdentityClient.IdentityUser sender(String status) {
@@ -249,7 +249,7 @@ class TransferServiceTest {
                                      Integer responseStatus, String failureCode, String failureDetail,
                                      boolean retryable) {
         return new IdempotencyStore.Row(userId, key, hash, state, transferId, responseStatus,
-                failureCode, failureDetail, retryable, Instant.now());
+                failureCode, failureDetail, retryable, UUID.randomUUID(), Instant.now());
     }
 
     private String hash(TransferRequest request) {
