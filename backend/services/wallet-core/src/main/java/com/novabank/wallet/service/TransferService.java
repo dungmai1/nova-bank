@@ -33,8 +33,11 @@ import com.novabank.wallet.web.dto.TransferDtos.TransferResponse;
 
 /**
  * Orchestrates the transfer saga in the same order as the architecture sequence diagram:
- * reserve idempotency key → Identity (recipient) → Fraud (decision) → optional high-value
- * re-check → Wallet Core transaction (lock, ledger, outbox) → 201.
+ * reserve idempotency key → Identity (recipient, sender status) → Fraud (decision) → optional
+ * high-value re-check → Wallet Core transaction (lock, ledger, outbox) → 201.
+ *
+ * <p>The sender's live status is re-read on every transfer: the token that carried the name, phone
+ * and tier is up to 15 minutes old, so it cannot prove the sender is still allowed to send.
  */
 @Service
 public class TransferService {
@@ -99,6 +102,10 @@ public class TransferService {
             if (recipient.userId().equals(userId)) {
                 throw ApiException.unprocessable("self_transfer", "Cannot transfer to your own account");
             }
+
+            // Before the fraud call and before any wallet work: a sender identity rejects (or no
+            // longer knows) cannot send, and its 404 is about the sender, not the recipient.
+            requireActiveSender(userId);
 
             Wallet senderWallet = walletService.ensurePaymentWallet(userId);
             Instant now = Instant.now();
@@ -171,6 +178,27 @@ public class TransferService {
                     "Unexpected error while processing transfer", true);
             throw ex;
         }
+    }
+
+    private void requireActiveSender(UUID userId) {
+        IdentityUser sender;
+        try {
+            sender = identity.byId(userId);
+        } catch (ApiException ex) {
+            // IdentityClient.byId gives a vanished user recipient semantics; for the sender the
+            // same absence means the sender is not active, never "recipient_not_found".
+            if ("recipient_not_found".equals(ex.getCode())) {
+                throw senderInactive();
+            }
+            throw ex;
+        }
+        if (!"ACTIVE".equalsIgnoreCase(sender.status())) {
+            throw senderInactive();
+        }
+    }
+
+    private static ApiException senderInactive() {
+        return ApiException.forbidden("sender_inactive", "Your account is not active for transfers", null);
     }
 
     private FraudEvaluation evaluateFraud(UUID userId, String senderPhone, String senderTier,

@@ -1,12 +1,15 @@
 package com.novabank.wallet.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -101,6 +104,7 @@ class TransferConcurrencyTest {
         Wallet senderWallet = walletService.internalCredit(sender, new BigDecimal("100.00"), "funding");
         Wallet recipientWallet = walletService.ensurePaymentWallet(recipient);
         stubRecipient(recipient, recipientPhone);
+        stubActiveSender(sender);
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -147,6 +151,7 @@ class TransferConcurrencyTest {
         String recipientPhone = phone();
         walletService.internalCredit(sender, new BigDecimal("100.00"), "funding");
         stubRecipient(recipient, recipientPhone);
+        stubActiveSender(sender);
 
         String key = "concurrency-replay-" + UUID.randomUUID();
         TransferService.TransferOutcome first = transfers.initiate(sender, "Sender", "0900000001",
@@ -173,6 +178,7 @@ class TransferConcurrencyTest {
         String recipientPhone = phone();
         walletService.internalCredit(sender, new BigDecimal("100.00"), "funding");
         stubRecipient(recipient, recipientPhone);
+        stubActiveSender(sender);
 
         transfers.initiate(sender, "Nguyễn Văn Nam", "0900000001", "GOLD",
                 "outbox-" + UUID.randomUUID(), request(recipientPhone, "10.00"));
@@ -195,9 +201,44 @@ class TransferConcurrencyTest {
         assertThat(event.propertyNames()).containsExactlyInAnyOrderElementsOf(fixture.propertyNames());
     }
 
+    @Test
+    void a_suspended_sender_moves_no_money_and_the_key_ends_failed() {
+        UUID sender = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        String recipientPhone = phone();
+        Wallet senderWallet = walletService.internalCredit(sender, new BigDecimal("100.00"), "funding");
+        stubRecipient(recipient, recipientPhone);
+        when(identity.byId(sender)).thenReturn(new IdentityClient.IdentityUser(
+                sender, "0900000001", "Sender", "SUSPENDED", "STANDARD", "VERIFIED", Instant.now()));
+
+        String key = "suspended-sender-" + UUID.randomUUID();
+        assertThatThrownBy(() -> transfers.initiate(sender, "Sender", "0900000001", "STANDARD", key,
+                request(recipientPhone, "25.00")))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(403);
+                    assertThat(ex.getCode()).isEqualTo("sender_inactive");
+                    assertThat(ex.isRetryable()).isFalse();
+                });
+
+        assertThat(balance(senderWallet.getId())).isEqualByComparingTo("100.00");
+        assertThat(jdbc.queryForObject("select count(*) from transfers where sender_user_id = ?",
+                Integer.class, sender)).isZero();
+        Map<String, Object> row = jdbc.queryForMap(
+                "select state, failure_code, retryable from idempotency_keys where user_id = ? and idem_key = ?",
+                sender, key);
+        assertThat(row.get("state")).isEqualTo("FAILED");
+        assertThat(row.get("failure_code")).isEqualTo("sender_inactive");
+        assertThat(row.get("retryable")).isEqualTo(false);
+    }
+
     private void stubRecipient(UUID recipient, String phone) {
         when(identity.byPhone(phone)).thenReturn(new IdentityClient.IdentityUser(
                 recipient, phone, "Recipient", "ACTIVE", "STANDARD", "VERIFIED", Instant.now()));
+    }
+
+    private void stubActiveSender(UUID sender) {
+        when(identity.byId(sender)).thenReturn(new IdentityClient.IdentityUser(
+                sender, "0900000001", "Sender", "ACTIVE", "STANDARD", "VERIFIED", Instant.now()));
     }
 
     private static TransferRequest request(String phone, String amount) {

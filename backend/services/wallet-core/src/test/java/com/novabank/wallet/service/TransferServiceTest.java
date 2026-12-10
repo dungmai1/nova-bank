@@ -87,6 +87,7 @@ class TransferServiceTest {
                 .thenReturn(new IdempotencyStore.Reservation(true,
                         row(SENDER, KEY, hash(request), "RESERVED", null, null, null, null, false)));
         when(identity.byPhone("0901000002")).thenReturn(recipient());
+        when(identity.byId(SENDER)).thenReturn(sender("ACTIVE"));
         when(walletService.ensurePaymentWallet(SENDER)).thenReturn(senderWallet);
         when(walletService.ensurePaymentWallet(RECIPIENT)).thenReturn(recipientWallet);
         when(transfers.countBySenderUserIdAndCreatedAtAfter(eq(SENDER), any())).thenReturn(0L);
@@ -139,11 +140,48 @@ class TransferServiceTest {
     }
 
     @Test
+    void rejects_a_suspended_sender_without_moving_money() {
+        when(idempotency.reserve(eq(SENDER), eq(KEY), anyString()))
+                .thenReturn(new IdempotencyStore.Reservation(true,
+                        row(SENDER, KEY, hash(request), "RESERVED", null, null, null, null, false)));
+        when(identity.byPhone("0901000002")).thenReturn(recipient());
+        when(identity.byId(SENDER)).thenReturn(sender("SUSPENDED"));
+
+        assertThatThrownBy(() -> service.initiate(SENDER, "Nam", "0901000001", "GOLD", KEY, request))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(ex.getCode()).isEqualTo("sender_inactive");
+                    assertThat(ex.isRetryable()).isFalse();
+                });
+        verify(walletService, never()).ensurePaymentWallet(any());
+        verify(fraud, never()).evaluate(any());
+        verify(executor, never()).execute(any());
+        verify(idempotency).fail(eq(SENDER), eq(KEY), eq(403), eq("sender_inactive"), anyString(), eq(false));
+    }
+
+    @Test
+    void rejects_a_sender_identity_no_longer_knows() {
+        when(idempotency.reserve(eq(SENDER), eq(KEY), anyString()))
+                .thenReturn(new IdempotencyStore.Reservation(true,
+                        row(SENDER, KEY, hash(request), "RESERVED", null, null, null, null, false)));
+        when(identity.byPhone("0901000002")).thenReturn(recipient());
+        when(identity.byId(SENDER)).thenThrow(ApiException.unprocessable("recipient_not_found", "User no longer exists"));
+
+        assertThatThrownBy(() -> service.initiate(SENDER, "Nam", "0901000001", "GOLD", KEY, request))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(ex.getCode()).isEqualTo("sender_inactive");
+                });
+        verify(executor, never()).execute(any());
+    }
+
+    @Test
     void blocks_the_transfer_when_fraud_returns_block() {
         when(idempotency.reserve(eq(SENDER), eq(KEY), anyString()))
                 .thenReturn(new IdempotencyStore.Reservation(true,
                         row(SENDER, KEY, hash(request), "RESERVED", null, null, null, null, false)));
         when(identity.byPhone("0901000002")).thenReturn(recipient());
+        when(identity.byId(SENDER)).thenReturn(sender("ACTIVE"));
         when(walletService.ensurePaymentWallet(SENDER)).thenReturn(senderWallet);
         when(transfers.countBySenderUserIdAndCreatedAtAfter(eq(SENDER), any())).thenReturn(0L);
         when(transfers.countDistinctRecipientsAfter(eq(SENDER), any())).thenReturn(0L);
@@ -168,6 +206,7 @@ class TransferServiceTest {
                 .thenReturn(new IdempotencyStore.Reservation(true,
                         row(SENDER, KEY, hash(request), "RESERVED", null, null, null, null, false)));
         when(identity.byPhone("0901000002")).thenReturn(recipient());
+        when(identity.byId(SENDER)).thenReturn(sender("ACTIVE"));
         when(walletService.ensurePaymentWallet(SENDER)).thenReturn(senderWallet);
         when(transfers.countBySenderUserIdAndCreatedAtAfter(eq(SENDER), any())).thenReturn(0L);
         when(transfers.countDistinctRecipientsAfter(eq(SENDER), any())).thenReturn(0L);
@@ -180,6 +219,11 @@ class TransferServiceTest {
                     assertThat(ex.isRetryable()).isTrue();
                 });
         verify(idempotency).fail(eq(SENDER), eq(KEY), eq(503), eq("fraud_unavailable"), anyString(), eq(true));
+    }
+
+    private IdentityClient.IdentityUser sender(String status) {
+        return new IdentityClient.IdentityUser(SENDER, "0901000001", "Nguyễn Văn Nam", status,
+                "GOLD", "VERIFIED", Instant.now());
     }
 
     private IdentityClient.IdentityUser recipient() {
