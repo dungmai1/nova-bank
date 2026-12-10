@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.novabank.wallet.client.FraudClient;
 import com.novabank.wallet.config.WalletProperties;
 import com.novabank.wallet.domain.Direction;
 import com.novabank.wallet.domain.LedgerEntry;
@@ -108,6 +109,7 @@ public class TransferExecutor {
                 command.fraudEvaluationId(),
                 now,
                 now);
+        transfer.recordFraudEvidence(command.fraudScore(), reasonsJson(command.fraudReasons()));
         transfers.save(transfer);
 
         List<LedgerEntry> entries = ledgerEntries.saveAll(List.of(
@@ -128,6 +130,17 @@ public class TransferExecutor {
         idempotency.complete(command.senderUserId(), command.idempotencyKey(), transferId, 201,
                 command.idempotencyFence());
         return new Result(transfer, entries.get(0).getId());
+    }
+
+    private String reasonsJson(List<FraudClient.Reason> reasons) {
+        if (reasons == null) {
+            return null;
+        }
+        try {
+            return jsonMapper.writeValueAsString(reasons);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Cannot serialize fraud reasons", e);
+        }
     }
 
     private String payload(UUID eventId, Transfer transfer, long senderTransactionId,
@@ -185,6 +198,8 @@ public class TransferExecutor {
             String requestHash,
             boolean flagged,
             String fraudDecision,
+            Integer fraudScore,
+            List<FraudClient.Reason> fraudReasons,
             UUID fraudEvaluationId
     ) {
     }

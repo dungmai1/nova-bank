@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -72,6 +75,14 @@ public class Transfer {
 
     @Column(name = "fraud_evaluation_id")
     private UUID fraudEvaluationId;
+
+    /** The score and the reasons behind {@link #fraudDecision}; null when there was no evaluation. */
+    @Column(name = "fraud_score")
+    private Integer fraudScore;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "fraud_reasons", columnDefinition = "jsonb")
+    private String fraudReasons;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -177,6 +188,20 @@ public class Transfer {
 
     public UUID getFraudEvaluationId() {
         return fraudEvaluationId;
+    }
+
+    /** Keeps the evidence beside the decision it explains; the JSON is already serialized. */
+    public void recordFraudEvidence(Integer score, String reasonsJson) {
+        this.fraudScore = score;
+        this.fraudReasons = reasonsJson;
+    }
+
+    public Integer getFraudScore() {
+        return fraudScore;
+    }
+
+    public String getFraudReasons() {
+        return fraudReasons;
     }
 
     public Instant getCreatedAt() {

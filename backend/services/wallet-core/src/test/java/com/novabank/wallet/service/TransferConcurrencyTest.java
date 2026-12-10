@@ -343,6 +343,38 @@ class TransferConcurrencyTest {
     }
 
     /** Runs one real transfer so the seeded row carries exactly the hash the service computes. */
+    @Test
+    void fraud_score_and_reasons_are_kept_with_the_transfer() {
+        UUID sender = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        String recipientPhone = phone();
+        walletService.internalCredit(sender, new BigDecimal("100.00"), "funding");
+        stubRecipient(recipient, recipientPhone);
+        stubActiveSender(sender);
+        when(fraud.evaluate(any())).thenReturn(new FraudClient.FraudEvaluation(
+                UUID.randomUUID(), "FLAG", 65,
+                List.of(new FraudClient.Reason("high_amount", "Amount above the manual-review threshold", 40),
+                        new FraudClient.Reason("new_recipient_high_amount",
+                                "High-value transfer to a first-time recipient", 25))));
+
+        transfers.initiate(sender, "Sender", "0900000001", "STANDARD",
+                "fraud-evidence-" + UUID.randomUUID(), request(recipientPhone, "25.00"));
+
+        // Read straight from the transfer row: the explanation must not depend on the fraud
+        // service's in-memory evaluations still being there.
+        Map<String, Object> row = jdbc.queryForMap("""
+                select flagged, fraud_decision, fraud_score, fraud_reasons::text as fraud_reasons
+                from transfers where sender_user_id = ?
+                """, sender);
+        assertThat(row.get("flagged")).isEqualTo(true);
+        assertThat(row.get("fraud_decision")).isEqualTo("FLAG");
+        assertThat(row.get("fraud_score")).isEqualTo(65);
+        JsonNode reasons = jsonMapper.readTree((String) row.get("fraud_reasons"));
+        assertThat(reasons.size()).isEqualTo(2);
+        assertThat(reasons.get(0).get("code").asText()).isEqualTo("high_amount");
+        assertThat(reasons.get(1).get("code").asText()).isEqualTo("new_recipient_high_amount");
+    }
+
     private String requestHashOf(UUID sender, String key, String recipientPhone) {
         transfers.initiate(sender, "Sender", "0900000001", "STANDARD", key,
                 request(recipientPhone, "25.00"));

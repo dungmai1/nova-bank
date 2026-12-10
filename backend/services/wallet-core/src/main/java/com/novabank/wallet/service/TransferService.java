@@ -184,6 +184,8 @@ public class TransferService {
                     requestHash,
                     flagged,
                     decision,
+                    evaluation == null ? null : evaluation.score(),
+                    evaluation == null ? null : evaluation.reasons(),
                     evaluation == null ? null : evaluation.evaluationId()));
 
             return new TransferOutcome(
