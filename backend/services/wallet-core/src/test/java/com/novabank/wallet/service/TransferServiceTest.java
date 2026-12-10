@@ -23,6 +23,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -173,6 +174,37 @@ class TransferServiceTest {
                     assertThat(ex.getCode()).isEqualTo("sender_inactive");
                 });
         verify(executor, never()).execute(any());
+    }
+
+    @Test
+    void stores_no_fraud_evidence_when_fraud_is_unavailable_and_fail_open() {
+        WalletProperties failOpen = new WalletProperties("internal", "gateway", "http://identity",
+                "http://fraud", "VND", new BigDecimal("50000000"), new BigDecimal("500000000"),
+                true, false, "wallet.transfer-completed.v1");
+        TransferService openService = new TransferService(walletService, executor, idempotency, identity,
+                fraud, transfers, ledgerEntries, failOpen);
+        when(idempotency.reserve(eq(SENDER), eq(KEY), anyString()))
+                .thenReturn(new IdempotencyStore.Reservation(true,
+                        row(SENDER, KEY, hash(request), "RESERVED", null, null, null, null, false)));
+        when(identity.byPhone("0901000002")).thenReturn(recipient());
+        when(identity.byId(SENDER)).thenReturn(sender("ACTIVE"));
+        when(walletService.ensurePaymentWallet(SENDER)).thenReturn(senderWallet);
+        when(walletService.ensurePaymentWallet(RECIPIENT)).thenReturn(recipientWallet);
+        when(transfers.countBySenderUserIdAndCreatedAtAfter(eq(SENDER), any())).thenReturn(0L);
+        when(transfers.countDistinctRecipientsAfter(eq(SENDER), any())).thenReturn(0L);
+        when(transfers.existsCompletedBetween(SENDER, RECIPIENT)).thenReturn(true);
+        when(fraud.evaluate(any())).thenThrow(ApiException.unavailable("fraud_unavailable", "down"));
+        when(executor.execute(any())).thenReturn(new TransferExecutor.Result(transfer(), 77L));
+
+        openService.initiate(SENDER, "Nguyễn Văn Nam", "0901000001", "GOLD", KEY, request);
+
+        ArgumentCaptor<TransferExecutor.Command> command =
+                ArgumentCaptor.forClass(TransferExecutor.Command.class);
+        verify(executor).execute(command.capture());
+        assertThat(command.getValue().fraudDecision()).isEqualTo("UNAVAILABLE");
+        assertThat(command.getValue().flagged()).isTrue();
+        assertThat(command.getValue().fraudScore()).isNull();
+        assertThat(command.getValue().fraudReasons()).isNull();
     }
 
     @Test
