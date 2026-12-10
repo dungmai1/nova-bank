@@ -143,14 +143,15 @@ All defaults work locally; override with environment variables:
 | `MANAGEMENT_PORT` | `8090` | gateway actuator (health, metrics, prometheus) |
 | `AUTH_RATE_LIMIT` / `AUTH_RATE_LIMIT_ENABLED` | `10` per minute / `true` | gateway |
 | `DEMO_SEED` | `true` | identity, wallet |
-| `JWT_PRIVATE_KEY` | unset (identity generates and stores a key) | identity |
+| `JWT_PRIVATE_KEY` | unset (identity generates and stores a key; required with `prod`) | identity |
 
 ### Production profile
 
-Start a production deployment with `SPRING_PROFILES_ACTIVE=prod`. With that profile each service
-refuses to start while `INTERNAL_TOKEN`, `GATEWAY_TOKEN` or `DB_PASSWORD` is blank or still the
-development default (`dev-internal-token`, `dev-gateway-token`, `novabank`), and identity refuses to
-start without `JWT_PRIVATE_KEY`. Dev and test do not activate the profile, so the defaults above
+Start a production deployment with `SPRING_PROFILES_ACTIVE=prod`. The guards are keyed on that
+literal profile name, so any other spelling runs the development defaults. With that profile each
+service refuses to start while `INTERNAL_TOKEN`, `GATEWAY_TOKEN` or `DB_PASSWORD` is blank or still
+the development default (`dev-internal-token`, `dev-gateway-token`, `novabank`), and identity refuses
+to start without `JWT_PRIVATE_KEY`. Dev and test do not activate the profile, so the defaults above
 keep working locally.
 
 ### Signing key
@@ -159,7 +160,9 @@ Identity signs access tokens with one RSA key. Set `JWT_PRIVATE_KEY` to a PEM PK
 that key is used: it is never read from or written to `signing_keys`, and `/.well-known/jwks.json`
 publishes the public key derived from it (kid = the public key's SHA-256 fingerprint), so the gateway
 keeps verifying without any change. Leave it unset and the service generates a key on first start and
-stores it in `signing_keys`, as it always did.
+stores it in `signing_keys`, as it always did, unless `nova.identity.jwt.generate-if-missing` is
+false - which `application-prod.yml` sets - and then the service refuses to start before writing
+anything.
 
 ```bash
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private-key.pem
@@ -178,11 +181,17 @@ Identity tuning (`services/identity-service/src/main/resources/application.yml`)
 `POST /api/v1/auth/refresh` rotates: the presented token is revoked and a new pair is issued. Two
 clients refreshing the same token at once both get a pair, because a token rotated less than
 `nova.identity.refresh.reuse-grace` ago is served with a sibling session instead of being read as
-reuse. Anything else is reuse - a token rotated before that window, a logged-out token, a token
+reuse. One rotation buys one sibling, and only while the session it produced still works: a second
+replay inside the same window, and a replay whose successor a family revoke already killed, are
+reuse. Anything else is reuse too - a token rotated before that window, a logged-out token, a token
 whose family was already revoked - and ends every still-active session of the user with
 `401 invalid_refresh_token`, so the client logs in again. The revoke is committed even though the
 call fails. Expired sessions are deleted by a scheduled purge; revoked sessions stay until they
 expire, because reuse detection reads them.
+
+Replicas of identity compare their own clock against session, grace and cap timestamps, so they need
+NTP-synchronised clocks: a replica that is ahead reads live sessions as expired, one that is behind
+serves a grace sibling past its window.
 
 A user holds at most `nova.identity.sessions.max-per-user` (10, `0` = unlimited) active sessions.
 Logging in, or a grace-window sibling, beyond that revokes the oldest session (reason
