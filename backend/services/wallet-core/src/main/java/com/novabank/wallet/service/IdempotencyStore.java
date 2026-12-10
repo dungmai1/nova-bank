@@ -1,10 +1,12 @@
 package com.novabank.wallet.service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -27,9 +29,12 @@ import com.novabank.wallet.error.FenceLostException;
 public class IdempotencyStore {
 
     private final JdbcTemplate jdbc;
+    private final Duration reclaimAfter;
 
-    public IdempotencyStore(JdbcTemplate jdbc) {
+    public IdempotencyStore(JdbcTemplate jdbc,
+                            @Value("${nova.wallet.idempotency.reclaim-after:5m}") Duration reclaimAfter) {
         this.jdbc = jdbc;
+        this.reclaimAfter = reclaimAfter;
     }
 
     public record Row(
@@ -127,6 +132,23 @@ public class IdempotencyStore {
                 where user_id = ? and idem_key = ? and state = 'FAILED' and retryable = true
                 returning fence_token
                 """, userId, key);
+    }
+
+    /**
+     * Takes over a RESERVED row nobody can still own: one conditional UPDATE that both checks the
+     * age and rotates the token, so of several reattempts exactly one wins and the old holder's
+     * token stops matching. Empty means the row is not abandonable (still fresh, or already
+     * completed or failed by its holder).
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Optional<UUID> reclaim(UUID userId, String key) {
+        return rotate("""
+                update idempotency_keys
+                set fence_token = gen_random_uuid(), updated_at = now()
+                where user_id = ? and idem_key = ? and state = 'RESERVED'
+                  and updated_at <= now() - make_interval(secs => ?)
+                returning fence_token
+                """, userId, key, (double) reclaimAfter.toSeconds());
     }
 
     private Optional<UUID> rotate(String sql, Object... args) {

@@ -86,8 +86,19 @@ public class TransferService {
                 return replayCompleted(userId, row);
             }
             if ("RESERVED".equals(row.state())) {
-                throw ApiException.conflict("request_in_progress",
-                        "A request with this Idempotency-Key is still being processed");
+                // The holder may be dead (its reservation never finished) or merely slow. Only one
+                // reclaimer can rotate the token; the holder's token stops matching from then on.
+                Optional<UUID> reclaimed = idempotency.reclaim(userId, idempotencyKey);
+                if (reclaimed.isEmpty()) {
+                    // The original may have completed between our read and our reclaim attempt.
+                    IdempotencyStore.Row current = idempotency.find(userId, idempotencyKey).orElse(row);
+                    if ("COMPLETED".equals(current.state())) {
+                        return replayCompleted(userId, current);
+                    }
+                    throw ApiException.conflict("request_in_progress",
+                            "A request with this Idempotency-Key is still being processed");
+                }
+                fenceToken = reclaimed.get();
             }
             if ("FAILED".equals(row.state())) {
                 boolean expired = Duration.between(row.updatedAt(), Instant.now()).toSeconds() >= 30;

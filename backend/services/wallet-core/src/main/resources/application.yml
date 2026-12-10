@@ -61,6 +61,12 @@ nova:
     fraud-fail-open: false
     demo-seed: ${DEMO_SEED:true}
     kafka-topic: wallet.transfer-completed.v1
+    idempotency:
+      # A RESERVED key older than this is treated as abandoned: a retry reclaims it with a fresh
+      # fence token, so the original request (if still alive) can no longer complete it. Must stay
+      # well above the worst-case request time: up to 4 remote calls x (2 s connect + 4 s read)
+      # plus the money transaction.
+      reclaim-after: ${IDEMPOTENCY_RECLAIM_AFTER:5m}
     outbox:
       poll-interval-ms: 500
       purge-interval-ms: 3600000
