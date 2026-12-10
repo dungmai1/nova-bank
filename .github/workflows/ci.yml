@@ -53,6 +53,10 @@ jobs:
         working-directory: backend
         run: ./mvnw -B test
 
+      - name: Money-safety tests must have run (not skipped)
+        working-directory: backend
+        run: scripts/check-money-tests-ran.sh
+
       - name: Upload surefire reports
         if: failure()
         uses: actions/upload-artifact@v4

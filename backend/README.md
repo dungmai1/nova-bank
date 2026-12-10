@@ -55,6 +55,20 @@ that two concurrent debits cannot overdraw, an idempotency replay does not move 
 the outbox carries the fields the notification consumer needs. It is skipped when Docker is
 unavailable.
 
+### Docker for Testcontainers
+
+`TransferConcurrencyTest` is skipped (and `./mvnw test` still passes) when Testcontainers cannot
+reach Docker, e.g. with a non-default Docker context. Point it at your socket, then confirm the
+test really ran:
+
+```bash
+export DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock   # your context's socket
+export TESTCONTAINERS_RYUK_DISABLED=true                # only if the Ryuk reaper cannot start
+./mvnw test && scripts/check-money-tests-ran.sh         # fails if the money tests were skipped
+```
+
+CI runs the same check after `./mvnw -B test`.
+
 Stop services (`--infra` stops Postgres/Kafka too; data stays in the named volume):
 
 ```bash
