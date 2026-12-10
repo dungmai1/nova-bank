@@ -22,6 +22,11 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    postgresql:
+      # Session-level advisory lock instead of a transaction-level one. V4 builds its index
+      # CONCURRENTLY, and PostgreSQL waits for every other transaction that holds a snapshot --
+      # including Flyway's own, if the lock is transactional: it would wait on itself forever.
+      transactional-lock: false
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:

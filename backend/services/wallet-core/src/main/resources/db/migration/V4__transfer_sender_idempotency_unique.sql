@@ -1,0 +1,33 @@
+-- One transfer per (sender, idempotency key), held by PostgreSQL instead of only by the code.
+--
+-- The key's reservation row (idempotency_keys, primary key (user_id, idem_key)) is inserted once
+-- with ON CONFLICT DO NOTHING, completed once under the fence token the request holds, and the
+-- transfer is written in that same transaction, so the application already produces at most one
+-- transfers row per (sender_user_id, idempotency_key). This index makes the database refuse a
+-- second one, so a lost fence, a repair script or a future retry path cannot move money twice for
+-- one key. Both columns are NOT NULL in V1 (idempotency_key VARCHAR(128), sender_user_id UUID), so
+-- no row escapes the index.
+--
+-- CONCURRENTLY: transfers is written on every transfer, and a plain CREATE UNIQUE INDEX would
+-- block those writes for the length of the build. That is why V4__transfer_sender_idempotency_
+-- unique.sql.conf sets executeInTransaction=false: PostgreSQL refuses CONCURRENTLY inside a
+-- transaction block.
+--
+-- A deployed database that already holds duplicates:
+--   * find them first (an empty result means this migration will succeed):
+--       select sender_user_id, idempotency_key, count(*), array_agg(reference order by created_at)
+--       from transfers group by 1, 2 having count(*) > 1;
+--   * if any exist, CONCURRENTLY fails, leaves an INVALID index (indisvalid = false) that enforces
+--     nothing, and Flyway records the migration as failed (it cannot roll back, there is no
+--     transaction). IF NOT EXISTS then makes a plain retry a no-op: the next run sees the name,
+--     does nothing, and the migration passes with an index that refuses nothing. So after that
+--     failure, drop the leftover and repair before retrying:
+--       drop index concurrently if exists ux_transfers_sender_idempotency;
+--       flyway repair   -- or: delete from flyway_schema_history where version = '4';
+--   * duplicates are money history and are never deleted here. Decide them by hand: they mean two
+--     completed transfers share one key, so at least one of them is a double debit.
+--
+-- The index also serves lookups by (sender_user_id, idempotency_key) -- the idempotent replay path
+-- and support queries -- which previously scanned ix_transfers_sender.
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ux_transfers_sender_idempotency
+    ON transfers (sender_user_id, idempotency_key);
