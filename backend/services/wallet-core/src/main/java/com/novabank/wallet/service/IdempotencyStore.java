@@ -59,8 +59,8 @@ public class IdempotencyStore {
     public Reservation reserve(UUID userId, String key, String requestHash) {
         int inserted = jdbc.update("""
                 insert into idempotency_keys
-                    (user_id, idem_key, request_hash, state, retryable, created_at, updated_at)
-                values (?, ?, ?, 'RESERVED', false, now(), now())
+                    (user_id, idem_key, request_hash, state, retryable, fence_token, created_at, updated_at)
+                values (?, ?, ?, 'RESERVED', false, gen_random_uuid(), now(), now())
                 on conflict (user_id, idem_key) do nothing
                 """, userId, key, requestHash);
         Row row = find(userId, key)
