@@ -1,0 +1,45 @@
+package com.novabank.fraud.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import com.novabank.fraud.config.FraudProperties;
+
+/** Only Wallet Core may ask for fraud evaluations. */
+class InternalTokenFilterTest {
+
+    private final InternalTokenFilter filter = new InternalTokenFilter(new FraudProperties(
+            "internal-secret", null, null, null, null, null, 0, 0, 0, 0, 0, null, null, null));
+
+    @Test
+    void rejects_internal_calls_without_or_with_a_wrong_token() throws Exception {
+        for (String header : new String[] {null, "guess"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/internal/v1/evaluations");
+            if (header != null) {
+                request.addHeader("X-Internal-Token", header);
+            }
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(response.getStatus()).isEqualTo(401);
+            assertThat(chain.getRequest()).isNull();
+        }
+    }
+
+    @Test
+    void lets_a_matching_token_through() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/internal/v1/rules");
+        request.addHeader("X-Internal-Token", "internal-secret");
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+        assertThat(chain.getRequest()).isNotNull();
+    }
+}
