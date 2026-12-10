@@ -6,7 +6,7 @@ services:
     container_name: nova-postgres
     environment:
       POSTGRES_USER: novabank
-      POSTGRES_PASSWORD: novabank
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-novabank}
       POSTGRES_DB: postgres
     ports:
       - "5434:5432"

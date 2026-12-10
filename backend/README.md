@@ -124,6 +124,13 @@ All defaults work locally; override with environment variables:
 | `AUTH_RATE_LIMIT` / `AUTH_RATE_LIMIT_ENABLED` | `10` per minute / `true` | gateway |
 | `DEMO_SEED` | `true` | identity, wallet |
 
+### Production profile
+
+Start a production deployment with `SPRING_PROFILES_ACTIVE=prod`. With that profile each service
+refuses to start while `INTERNAL_TOKEN`, `GATEWAY_TOKEN` or `DB_PASSWORD` is blank or still the
+development default (`dev-internal-token`, `dev-gateway-token`, `novabank`). Dev and test do not
+activate the profile, so the defaults above keep working locally.
+
 Wallet tuning (`services/wallet-core/src/main/resources/application.yml`):
 `high-value-threshold` (50M), `max-transfer-amount` (500M), `fraud-fail-open` (false).
 
