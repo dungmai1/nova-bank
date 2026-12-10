@@ -54,7 +54,7 @@ class AuthServiceTest {
     final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final IdentityProperties properties = new IdentityProperties(
-            new IdentityProperties.Jwt(Duration.ofMinutes(15), Duration.ofDays(30)),
+            new IdentityProperties.Jwt(Duration.ofMinutes(15), Duration.ofDays(30), null),
             new IdentityProperties.Refresh(Duration.ofSeconds(30)),
             "internal", false, "novabank-identity");
 

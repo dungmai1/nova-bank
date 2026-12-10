@@ -12,7 +12,8 @@ import com.novabank.identity.config.IdentityProperties;
 
 /**
  * A deployment started with the {@code prod} profile must not run on the public development
- * defaults. Dev and test do not activate the profile, so their yml defaults still apply.
+ * defaults, and must not keep the token signing key in the database. Dev and test do not activate
+ * the profile, so their yml defaults still apply.
  */
 @Component
 @Profile("prod")
@@ -35,6 +36,7 @@ public class ProdSecretsGuard implements InitializingBean {
         List<String> offenders = new ArrayList<>();
         requireToken(offenders, "nova.identity.internal-token (INTERNAL_TOKEN)", properties.internalToken());
         requirePassword(offenders, "spring.datasource.password (DB_PASSWORD)", dbPassword);
+        requireSigningKey(offenders, properties);
         if (!offenders.isEmpty()) {
             throw new IllegalStateException("Refusing to start with the prod profile: "
                     + "replace the development defaults with real values for " + offenders);
@@ -50,6 +52,14 @@ public class ProdSecretsGuard implements InitializingBean {
     private static void requirePassword(List<String> offenders, String name, String value) {
         if (value == null || value.isBlank() || DEV_DB_PASSWORD.equals(value)) {
             offenders.add(name);
+        }
+    }
+
+    /** Production signs with the configured key; without one the key would be generated into the DB. */
+    private static void requireSigningKey(List<String> offenders, IdentityProperties properties) {
+        String privateKey = properties.jwt().privateKey();
+        if (privateKey == null || privateKey.isBlank()) {
+            offenders.add("nova.identity.jwt.private-key (JWT_PRIVATE_KEY)");
         }
     }
 }

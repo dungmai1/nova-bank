@@ -40,10 +40,21 @@ class ProdSecretsGuardTest {
     }
 
     @Test
-    void prod_profile_starts_with_explicit_secrets() {
+    void prod_profile_refuses_to_keep_the_signing_key_in_the_database() {
         runner.withPropertyValues("spring.profiles.active=prod",
                         "nova.identity.internal-token=prod-internal-token",
                         "spring.datasource.password=prod-db-password")
+                .run(context -> assertThat(context).hasFailed()
+                        .getFailure().hasMessageContaining("JWT_PRIVATE_KEY"));
+    }
+
+    @Test
+    void prod_profile_starts_with_explicit_secrets() {
+        runner.withPropertyValues("spring.profiles.active=prod",
+                        "nova.identity.internal-token=prod-internal-token",
+                        "spring.datasource.password=prod-db-password",
+                        // the guard only checks that a key is configured, not that it parses
+                        "nova.identity.jwt.private-key=-----BEGIN PRIVATE KEY----- prod-key -----END PRIVATE KEY-----")
                 .run(context -> assertThat(context).hasNotFailed());
     }
 

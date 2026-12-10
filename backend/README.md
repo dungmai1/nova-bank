@@ -143,13 +143,28 @@ All defaults work locally; override with environment variables:
 | `MANAGEMENT_PORT` | `8090` | gateway actuator (health, metrics, prometheus) |
 | `AUTH_RATE_LIMIT` / `AUTH_RATE_LIMIT_ENABLED` | `10` per minute / `true` | gateway |
 | `DEMO_SEED` | `true` | identity, wallet |
+| `JWT_PRIVATE_KEY` | unset (identity generates and stores a key) | identity |
 
 ### Production profile
 
 Start a production deployment with `SPRING_PROFILES_ACTIVE=prod`. With that profile each service
 refuses to start while `INTERNAL_TOKEN`, `GATEWAY_TOKEN` or `DB_PASSWORD` is blank or still the
-development default (`dev-internal-token`, `dev-gateway-token`, `novabank`). Dev and test do not
-activate the profile, so the defaults above keep working locally.
+development default (`dev-internal-token`, `dev-gateway-token`, `novabank`), and identity refuses to
+start without `JWT_PRIVATE_KEY`. Dev and test do not activate the profile, so the defaults above
+keep working locally.
+
+### Signing key
+
+Identity signs access tokens with one RSA key. Set `JWT_PRIVATE_KEY` to a PEM PKCS#8 private key and
+that key is used: it is never read from or written to `signing_keys`, and `/.well-known/jwks.json`
+publishes the public key derived from it (kid = the public key's SHA-256 fingerprint), so the gateway
+keeps verifying without any change. Leave it unset and the service generates a key on first start and
+stores it in `signing_keys`, as it always did.
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-private-key.pem
+export JWT_PRIVATE_KEY="$(cat jwt-private-key.pem)"
+```
 
 Wallet tuning (`services/wallet-core/src/main/resources/application.yml`):
 `high-value-threshold` (50M), `max-transfer-amount` (500M), `fraud-fail-open` (false).

@@ -29,7 +29,7 @@ class JwtServiceTest {
         when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         IdentityProperties properties = new IdentityProperties(
-                new IdentityProperties.Jwt(Duration.ofMinutes(15), Duration.ofDays(30)),
+                new IdentityProperties.Jwt(Duration.ofMinutes(15), Duration.ofDays(30), null),
                 new IdentityProperties.Refresh(Duration.ofSeconds(30)),
                 "internal-token", false, "novabank-identity");
         JwtService jwtService = new JwtService(properties, repository);
@@ -56,7 +56,7 @@ class JwtServiceTest {
         when(repository.findFirstByOrderByCreatedAtDesc()).thenReturn(Optional.empty());
         when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         JwtService jwtService = new JwtService(new IdentityProperties(
-                new IdentityProperties.Jwt(Duration.ofMinutes(15), Duration.ofDays(30)),
+                new IdentityProperties.Jwt(Duration.ofMinutes(15), Duration.ofDays(30), null),
                 new IdentityProperties.Refresh(Duration.ofSeconds(30)),
                 "internal-token", false, "novabank-identity"), repository);
 

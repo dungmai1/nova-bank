@@ -53,6 +53,9 @@ nova:
     jwt:
       access-ttl: 15m
       refresh-ttl: 30d
+      # PEM PKCS#8 RSA private key. Set it and the key is never written to signing_keys; the prod
+      # profile refuses to start without it. Unset (dev, test): one key is generated and stored.
+      private-key: ${JWT_PRIVATE_KEY:}
 
 logging:
   pattern:

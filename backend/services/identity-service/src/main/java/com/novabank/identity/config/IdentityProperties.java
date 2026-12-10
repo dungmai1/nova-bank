@@ -14,14 +14,14 @@ public record IdentityProperties(
 ) {
     public IdentityProperties {
         if (jwt == null) {
-            jwt = new Jwt(Duration.ofMinutes(15), Duration.ofDays(30));
+            jwt = new Jwt(Duration.ofMinutes(15), Duration.ofDays(30), null);
         }
         if (refresh == null) {
             refresh = new Refresh(Duration.ofSeconds(30));
         }
     }
 
-    public record Jwt(Duration accessTtl, Duration refreshTtl) {
+    public record Jwt(Duration accessTtl, Duration refreshTtl, String privateKey) {
         public Jwt {
             if (accessTtl == null) {
                 accessTtl = Duration.ofMinutes(15);
