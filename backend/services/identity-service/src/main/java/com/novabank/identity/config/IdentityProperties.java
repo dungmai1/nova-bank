@@ -7,6 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "nova.identity")
 public record IdentityProperties(
         Jwt jwt,
+        Refresh refresh,
         String internalToken,
         boolean demoSeed,
         String issuer
@@ -14,6 +15,9 @@ public record IdentityProperties(
     public IdentityProperties {
         if (jwt == null) {
             jwt = new Jwt(Duration.ofMinutes(15), Duration.ofDays(30));
+        }
+        if (refresh == null) {
+            refresh = new Refresh(Duration.ofSeconds(30));
         }
     }
 
@@ -24,6 +28,18 @@ public record IdentityProperties(
             }
             if (refreshTtl == null) {
                 refreshTtl = Duration.ofDays(30);
+            }
+        }
+    }
+
+    /**
+     * How long after a rotation the rotated token is still accepted as "the same client asked
+     * twice" (two tabs) instead of reuse. Zero or negative turns the grace window off.
+     */
+    public record Refresh(Duration reuseGrace) {
+        public Refresh {
+            if (reuseGrace == null) {
+                reuseGrace = Duration.ofSeconds(30);
             }
         }
     }

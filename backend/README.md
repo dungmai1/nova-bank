@@ -154,6 +154,21 @@ activate the profile, so the defaults above keep working locally.
 Wallet tuning (`services/wallet-core/src/main/resources/application.yml`):
 `high-value-threshold` (50M), `max-transfer-amount` (500M), `fraud-fail-open` (false).
 
+Identity tuning (`services/identity-service/src/main/resources/application.yml`):
+`refresh.reuse-grace` (30s), `session-purge-interval-ms` (3600000), `jwt.access-ttl` (15m),
+`jwt.refresh-ttl` (30d).
+
+## Auth sessions
+
+`POST /api/v1/auth/refresh` rotates: the presented token is revoked and a new pair is issued. Two
+clients refreshing the same token at once both get a pair, because a token rotated less than
+`nova.identity.refresh.reuse-grace` ago is served with a sibling session instead of being read as
+reuse. Anything else is reuse - a token rotated before that window, a logged-out token, a token
+whose family was already revoked - and ends every still-active session of the user with
+`401 invalid_refresh_token`, so the client logs in again. The revoke is committed even though the
+call fails. Expired sessions are deleted by a scheduled purge; revoked sessions stay until they
+expire, because reuse detection reads them.
+
 ## Transfer contract
 
 ```http

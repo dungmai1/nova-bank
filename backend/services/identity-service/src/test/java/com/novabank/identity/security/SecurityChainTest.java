@@ -42,7 +42,7 @@ class SecurityChainTest {
     static class Props {
         @Bean
         IdentityProperties identityProperties() {
-            return new IdentityProperties(null, "internal-secret", false, "novabank-identity");
+            return new IdentityProperties(null, null, "internal-secret", false, "novabank-identity");
         }
     }
 

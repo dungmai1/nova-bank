@@ -5,6 +5,8 @@ import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -26,6 +28,10 @@ public class AuthSession {
 
     @Column(name = "revoked_at")
     private Instant revokedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "revoked_reason", length = 20)
+    private RevokedReason revokedReason;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -57,13 +63,14 @@ public class AuthSession {
         return revokedAt;
     }
 
-    public boolean isUsable(Instant now) {
-        return revokedAt == null && expiresAt.isAfter(now);
+    public RevokedReason getRevokedReason() {
+        return revokedReason;
     }
 
-    public void revoke(Instant when) {
+    public void revoke(Instant when, RevokedReason reason) {
         if (this.revokedAt == null) {
             this.revokedAt = when;
+            this.revokedReason = reason;
         }
     }
 }

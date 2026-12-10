@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.novabank.identity.config.IdentityProperties;
 import com.novabank.identity.domain.AuthSession;
 import com.novabank.identity.domain.KycStatus;
+import com.novabank.identity.domain.RevokedReason;
 import com.novabank.identity.domain.Tier;
 import com.novabank.identity.domain.User;
 import com.novabank.identity.domain.UserStatus;
@@ -101,35 +102,75 @@ public class AuthService {
         return response;
     }
 
-    @Transactional
+    /**
+     * Rotation is one conditional UPDATE (see {@code AuthSessionRepository#revokeIfActive}), so two
+     * refreshes of one token cannot both rotate it. The loser of that race, and any client that
+     * presents a token it already rotated, lands in {@link #refreshRevokedSession}: a rotation
+     * younger than the grace window is a client refreshing twice and gets a sibling session, and
+     * anything else is reuse and ends every session the user still holds.
+     *
+     * <p>{@code noRollbackFor}: the 401 that reports reuse must not undo the family revoke; the
+     * caller sees the refusal, the database keeps the revoke.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
     public AuthResponse refresh(String refreshToken) {
-        String hash = jwtService.hashRefreshToken(refreshToken);
-        AuthSession session = sessions.findByRefreshTokenHash(hash)
+        AuthSession session = sessions.findByRefreshTokenHash(jwtService.hashRefreshToken(refreshToken))
                 .orElseThrow(() -> rejected("refresh", "unknown_token", null,
-                        ApiException.unauthorized("invalid_refresh_token",
-                                "Refresh token is invalid or expired")));
+                        invalidRefreshToken()));
         Instant now = Instant.now();
-        if (!session.isUsable(now)) {
-            throw rejected("refresh", "expired_or_revoked", null,
-                    ApiException.unauthorized("invalid_refresh_token", "Refresh token is invalid or expired"));
+        if (!session.getExpiresAt().isAfter(now)) {
+            throw rejected("refresh", "expired_or_revoked", null, invalidRefreshToken());
         }
-        User user = users.findById(session.getUserId())
-                .orElseThrow(() -> rejected("refresh", "user_missing", null,
-                        ApiException.unauthorized("invalid_refresh_token", "User no longer exists")));
+        if (session.getRevokedAt() != null) {
+            return refreshRevokedSession(session.getId(), now);
+        }
+        if (sessions.revokeIfActive(session.getId(), now, RevokedReason.ROTATED) != 1) {
+            // another refresh of the same token rotated the row first
+            return refreshRevokedSession(session.getId(), now);
+        }
+        return issue(activeUser(session.getUserId()), now);
+    }
+
+    /**
+     * The token is already revoked. Inside the grace window a rotation is a client that asked twice
+     * (two tabs): it gets its own session and the family survives. Logout, family revoke, a row from
+     * before reasons were recorded, and any older rotation are reuse.
+     */
+    private AuthResponse refreshRevokedSession(UUID sessionId, Instant now) {
+        AuthSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> rejected("refresh", "unknown_token", null, invalidRefreshToken()));
+        Instant revokedAt = session.getRevokedAt();
+        boolean rotatedRecently = revokedAt != null
+                && session.getRevokedReason() == RevokedReason.ROTATED
+                && revokedAt.plus(properties.refresh().reuseGrace()).isAfter(now);
+        if (rotatedRecently) {
+            User user = activeUser(session.getUserId());
+            audit("refresh", "success", "reuse_within_grace", null);
+            return issue(user, now);
+        }
+        sessions.revokeAllActiveForUser(session.getUserId(), now, RevokedReason.REUSE);
+        throw rejected("refresh", "reuse_detected", null, invalidRefreshToken());
+    }
+
+    private User activeUser(UUID userId) {
+        User user = users.findById(userId)
+                .orElseThrow(() -> rejected("refresh", "user_missing", null, invalidRefreshToken()));
         if (user.getStatus() != UserStatus.ACTIVE) {
             throw rejected("refresh", "account_not_active", null,
                     ApiException.forbidden("account_not_active", "Account is not active"));
         }
-        session.revoke(now);
-        sessions.save(session);
-        return issue(user, now);
+        return user;
+    }
+
+    private static ApiException invalidRefreshToken() {
+        return ApiException.unauthorized("invalid_refresh_token", "Refresh token is invalid or expired");
     }
 
     @Transactional
     public void logout(String refreshToken) {
         sessions.findByRefreshTokenHash(jwtService.hashRefreshToken(refreshToken))
                 .ifPresent(session -> {
-                    session.revoke(Instant.now());
+                    session.revoke(Instant.now(), RevokedReason.LOGOUT);
                     sessions.save(session);
                     audit("logout", "success", null, null);
                 });

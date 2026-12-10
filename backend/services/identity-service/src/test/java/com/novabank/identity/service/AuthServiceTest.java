@@ -3,8 +3,8 @@ package com.novabank.identity.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import com.novabank.identity.config.IdentityProperties;
 import com.novabank.identity.domain.AuthSession;
 import com.novabank.identity.domain.KycStatus;
+import com.novabank.identity.domain.RevokedReason;
 import com.novabank.identity.domain.Tier;
 import com.novabank.identity.domain.User;
 import com.novabank.identity.domain.UserStatus;
@@ -54,6 +55,7 @@ class AuthServiceTest {
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final IdentityProperties properties = new IdentityProperties(
             new IdentityProperties.Jwt(Duration.ofMinutes(15), Duration.ofDays(30)),
+            new IdentityProperties.Refresh(Duration.ofSeconds(30)),
             "internal", false, "novabank-identity");
 
     AuthService service;
@@ -115,27 +117,10 @@ class AuthServiceTest {
     }
 
     @Test
-    void refresh_rotates_the_session_the_old_token_stops_working() {
-        AuthSession old = new AuthSession(UUID.randomUUID(), user.getId(), "hash-old",
-                Instant.now().plus(Duration.ofDays(1)), Instant.now());
-        when(jwtService.hashRefreshToken("refresh-old")).thenReturn("hash-old");
-        when(sessions.findByRefreshTokenHash("hash-old")).thenReturn(Optional.of(old));
-        when(users.findById(user.getId())).thenReturn(Optional.of(user));
-        tokensCanBeIssued();
-
-        var response = service.refresh("refresh-old");
-
-        assertThat(response.refreshToken()).isEqualTo("refresh-new");
-        assertThat(old.getRevokedAt()).isNotNull();
-        // once for the revoked old session, once for the new one
-        verify(sessions, times(2)).save(any(AuthSession.class));
-    }
-
-    @Test
     void refresh_rejects_revoked_expired_and_unknown_tokens() {
         AuthSession revoked = new AuthSession(UUID.randomUUID(), user.getId(), "h1",
                 Instant.now().plus(Duration.ofDays(1)), Instant.now());
-        revoked.revoke(Instant.now());
+        revoked.revoke(Instant.now(), RevokedReason.LOGOUT);
         AuthSession expired = new AuthSession(UUID.randomUUID(), user.getId(), "h2",
                 Instant.now().minusSeconds(1), Instant.now().minusSeconds(60));
         when(jwtService.hashRefreshToken("revoked")).thenReturn("h1");
@@ -144,6 +129,7 @@ class AuthServiceTest {
         when(sessions.findByRefreshTokenHash("h1")).thenReturn(Optional.of(revoked));
         when(sessions.findByRefreshTokenHash("h2")).thenReturn(Optional.of(expired));
         when(sessions.findByRefreshTokenHash("h3")).thenReturn(Optional.empty());
+        when(sessions.findById(revoked.getId())).thenReturn(Optional.of(revoked));
 
         for (String token : new String[] {"revoked", "expired", "unknown"}) {
             assertThatThrownBy(() -> service.refresh(token))
@@ -152,6 +138,8 @@ class AuthServiceTest {
                         assertThat(ex.getCode()).isEqualTo("invalid_refresh_token");
                     });
         }
+        // a logged-out token is reuse: the family is revoked, nothing new is issued
+        verify(sessions).revokeAllActiveForUser(eq(user.getId()), any(), eq(RevokedReason.REUSE));
         verify(sessions, never()).save(any());
         assertThat(count("refresh", "failure")).isEqualTo(3.0);
     }
@@ -179,7 +167,8 @@ class AuthServiceTest {
 
         service.logout("refresh");
 
-        assertThat(session.isUsable(Instant.now())).isFalse();
+        assertThat(session.getRevokedAt()).isNotNull();
+        assertThat(session.getRevokedReason()).isEqualTo(RevokedReason.LOGOUT);
         assertThat(count("logout", "success")).isEqualTo(1.0);
     }
 

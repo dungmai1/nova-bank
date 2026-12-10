@@ -44,6 +44,12 @@ nova:
     issuer: novabank-identity
     internal-token: ${INTERNAL_TOKEN:dev-internal-token}
     demo-seed: ${DEMO_SEED:true}
+    # Expired sessions are deleted on this schedule; a revoked session inside its lifetime stays,
+    # because reuse detection reads it.
+    session-purge-interval-ms: 3600000
+    refresh:
+      # A token rotated less than this ago is a client refreshing twice (two tabs), not reuse.
+      reuse-grace: 30s
     jwt:
       access-ttl: 15m
       refresh-ttl: 30d
