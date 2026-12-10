@@ -1,0 +1,7 @@
+# Activated by spring.profiles.active=prod (the startup guards are keyed on that literal name).
+nova:
+  identity:
+    jwt:
+      # Fail closed instead of generating a key: without JWT_PRIVATE_KEY the service refuses to start,
+      # rather than leaving a private key in signing_keys for a later, unguarded start to sign with.
+      generate-if-missing: false

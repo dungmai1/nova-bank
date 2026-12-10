@@ -3,6 +3,7 @@ package com.novabank.identity.config;
 import java.time.Duration;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 @ConfigurationProperties(prefix = "nova.identity")
 public record IdentityProperties(
@@ -25,13 +26,23 @@ public record IdentityProperties(
         }
     }
 
-    public record Jwt(Duration accessTtl, Duration refreshTtl, String privateKey) {
+    public record Jwt(Duration accessTtl, Duration refreshTtl, String privateKey,
+            Boolean generateIfMissing) {
+        /** Code that has no opinion on the fallback: unset means the fallback is on. */
+        public Jwt(Duration accessTtl, Duration refreshTtl, String privateKey) {
+            this(accessTtl, refreshTtl, privateKey, null);
+        }
+
+        @ConstructorBinding
         public Jwt {
             if (accessTtl == null) {
                 accessTtl = Duration.ofMinutes(15);
             }
             if (refreshTtl == null) {
                 refreshTtl = Duration.ofDays(30);
+            }
+            if (generateIfMissing == null) {
+                generateIfMissing = Boolean.TRUE;
             }
         }
     }

@@ -45,7 +45,8 @@ import com.novabank.identity.repository.SigningKeyRepository;
  * <p>The private key comes from configuration ({@code JWT_PRIVATE_KEY}, PEM PKCS#8) when it is set:
  * the database is then neither read nor written, and production keeps no signing key at rest there.
  * Without it, dev and test keep the original behaviour - one key generated on first start and
- * stored in {@code signing_keys}.
+ * stored in {@code signing_keys} - unless {@code nova.identity.jwt.generate-if-missing} is false,
+ * which is what the {@code prod} profile sets: then the constructor refuses before writing.
  */
 @Service
 public class JwtService {
@@ -80,6 +81,13 @@ public class JwtService {
         String configured = properties.jwt().privateKey();
         if (configured != null && !configured.isBlank()) {
             return configuredKey(configured);
+        }
+        if (!properties.jwt().generateIfMissing()) {
+            // fail closed, before anything is written: a key generated here would outlive the start
+            // that refused to use it, and a later development start would sign with it
+            throw new IllegalStateException("No JWT_PRIVATE_KEY is configured and"
+                    + " nova.identity.jwt.generate-if-missing is false: refusing to generate a signing"
+                    + " key. Set JWT_PRIVATE_KEY (PEM PKCS#8 RSA private key).");
         }
         SigningKey stored = repository.findFirstByOrderByCreatedAtDesc().orElse(null);
         if (stored == null) {
