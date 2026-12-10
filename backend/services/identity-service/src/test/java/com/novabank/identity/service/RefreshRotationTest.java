@@ -326,6 +326,28 @@ class RefreshRotationTest {
         assertThat(usableSessions(userId)).isEqualTo(1);
     }
 
+    /**
+     * Reuse ends the sessions that still work. A session already past its expiry is dead evidence,
+     * not a live one: revoking it would overwrite its history with a reason that was never true.
+     */
+    @Test
+    void reuse_revokes_only_sessions_that_still_work() {
+        AuthResponse registration = register("12");
+        String loggedOut = registration.refreshToken();
+        String secondDevice = authService.login(
+                new LoginRequest(registration.user().phone(), PASSWORD)).refreshToken();
+        UUID expired = sessionId(secondDevice);
+        jdbc.update("update auth_sessions set expires_at = now() - interval '1 second' where id = ?",
+                expired);
+        authService.logout(loggedOut);
+
+        assertThatThrownBy(() -> authService.refresh(loggedOut))
+                .isInstanceOfSatisfying(ApiException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo("invalid_refresh_token"));
+
+        assertThat(row(expired).get("revoked_reason")).isNull();
+    }
+
     private AuthResponse register(String suffix) {
         return authService.register(new RegisterRequest(
                 "09010001" + suffix, "refresh" + suffix + "@novabank.vn", "Nam", PASSWORD));
