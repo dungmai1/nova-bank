@@ -19,6 +19,7 @@ import com.novabank.identity.domain.Tier;
 import com.novabank.identity.domain.User;
 import com.novabank.identity.domain.UserStatus;
 import com.novabank.identity.error.ApiException;
+import com.novabank.identity.error.ReuseDetectedException;
 import com.novabank.identity.repository.AuthSessionRepository;
 import com.novabank.identity.repository.UserRepository;
 import com.novabank.identity.security.JwtService;
@@ -104,40 +105,50 @@ public class AuthService {
     }
 
     /**
-     * Rotation is one conditional UPDATE (see {@code AuthSessionRepository#revokeIfActive}), so two
-     * refreshes of one token cannot both rotate it. The loser of that race, and any client that
-     * presents a token it already rotated, lands in {@link #refreshRevokedSession}: a rotation
-     * younger than the grace window is a client refreshing twice and gets a sibling session, and
-     * anything else is reuse and ends every session the user still holds.
+     * Rotation is one conditional UPDATE (see {@code AuthSessionRepository#rotateIfActive}), so two
+     * refreshes of one token cannot both rotate it, and the row records which session it was
+     * exchanged for. The loser of that race, and any client that presents a token it already
+     * rotated, lands in {@link #refreshRevokedSession}: a rotation younger than the grace window is
+     * a client refreshing twice, and gets the one sibling that rotation allows, as long as the
+     * successor it produced still works. Anything else is reuse and ends every session the user
+     * still holds.
      *
      * <p>{@code noRollbackFor}: the 401 that reports reuse must not undo the family revoke; the
-     * caller sees the refusal, the database keeps the revoke.
+     * caller sees the refusal, the database keeps the revoke. Every other refusal, the 403 for an
+     * inactive account included, rolls back, so a refused refresh consumes nothing.
      */
-    @Transactional(noRollbackFor = ApiException.class)
+    @Transactional(noRollbackFor = ReuseDetectedException.class)
     public AuthResponse refresh(String refreshToken) {
         AuthSession session = sessions.findByRefreshTokenHash(jwtService.hashRefreshToken(refreshToken))
                 .orElseThrow(() -> rejected("refresh", "unknown_token", null,
                         invalidRefreshToken()));
-        Instant now = Instant.now();
-        if (!session.getExpiresAt().isAfter(now)) {
+        if (!session.getExpiresAt().isAfter(Instant.now())) {
             throw rejected("refresh", "expired_or_revoked", null, invalidRefreshToken());
         }
         // Before any session row is locked (rotation, family revoke, cap): one lock order everywhere.
         users.findByIdForUpdate(session.getUserId());
+        // only now: waiting for the lock can take a while, and grace and expiry compare to now
+        Instant now = Instant.now();
         if (session.getRevokedAt() != null) {
             return refreshRevokedSession(session.getId(), now);
         }
-        if (sessions.revokeIfActive(session.getId(), now, RevokedReason.ROTATED) != 1) {
+        // the user row is locked: its status is read before anything is consumed
+        User user = activeUser(session.getUserId());
+        UUID successorId = UUID.randomUUID();
+        if (sessions.rotateIfActive(session.getId(), now, RevokedReason.ROTATED, successorId) != 1) {
             // another refresh of the same token rotated the row first
             return refreshRevokedSession(session.getId(), now);
         }
-        return issue(activeUser(session.getUserId()), now);
+        return issue(user, now, successorId);
     }
 
     /**
      * The token is already revoked. Inside the grace window a rotation is a client that asked twice
-     * (two tabs): it gets its own session and the family survives. Logout, family revoke, a row from
-     * before reasons were recorded, and any older rotation are reuse.
+     * (two tabs): it gets the one sibling that rotation allows, and only while the session the
+     * rotation produced still works - a successor killed by a family revoke means the family is
+     * gone, so the token is reuse, not a second chance. Logout, family revoke, a row rotated before
+     * successors were recorded, a token whose sibling is already spent, and any older rotation are
+     * reuse.
      */
     private AuthResponse refreshRevokedSession(UUID sessionId, Instant now) {
         AuthSession session = sessions.findById(sessionId)
@@ -151,12 +162,31 @@ public class AuthService {
                 && session.getRevokedReason() == RevokedReason.ROTATED
                 && revokedAt.plus(properties.refresh().reuseGrace()).isAfter(now);
         if (rotatedRecently) {
+            // the user row is locked: an inactive account must not spend the sibling either
             User user = activeUser(session.getUserId());
-            audit("refresh", "success", "reuse_within_grace", null);
-            return issue(user, now);
+            if (successorStillWorks(session, now) && sessions.claimGrace(sessionId, now) == 1) {
+                audit("refresh", "success", "reuse_within_grace", null);
+                return issue(user, now);
+            }
         }
         sessions.revokeAllActiveForUser(session.getUserId(), now, RevokedReason.REUSE);
-        throw rejected("refresh", "reuse_detected", null, invalidRefreshToken());
+        throw rejected("refresh", "reuse_detected", null, new ReuseDetectedException());
+    }
+
+    /**
+     * A sibling is only a sibling of something: if the session this rotation produced is gone or
+     * dead, nothing proves the family is intact, and an old row (no successor recorded) never
+     * passes.
+     */
+    private boolean successorStillWorks(AuthSession rotated, Instant now) {
+        UUID successorId = rotated.getSuccessorId();
+        if (successorId == null) {
+            return false;
+        }
+        return sessions.findById(successorId)
+                .filter(successor -> successor.getRevokedAt() == null
+                        && successor.getExpiresAt().isAfter(now))
+                .isPresent();
     }
 
     private User activeUser(UUID userId) {
@@ -173,12 +203,15 @@ public class AuthService {
         return ApiException.unauthorized("invalid_refresh_token", "Refresh token is invalid or expired");
     }
 
+    /**
+     * A logout revokes the row if it is still active and changes nothing otherwise: a row revoked
+     * behind this read (a rotation, the cap) keeps the reason that says what really happened.
+     */
     @Transactional
     public void logout(String refreshToken) {
         sessions.findByRefreshTokenHash(jwtService.hashRefreshToken(refreshToken))
                 .ifPresent(session -> {
-                    session.revoke(Instant.now(), RevokedReason.LOGOUT);
-                    sessions.save(session);
+                    sessions.revokeIfActive(session.getId(), Instant.now(), RevokedReason.LOGOUT);
                     audit("logout", "success", null, null);
                 });
     }
@@ -250,11 +283,16 @@ public class AuthService {
     }
 
     private AuthResponse issue(User user, Instant now) {
+        return issue(user, now, UUID.randomUUID());
+    }
+
+    /** The caller already holds the session id: rotation records it as the successor before insert. */
+    private AuthResponse issue(User user, Instant now, UUID sessionId) {
         enforceSessionCap(user.getId(), now);
         JwtService.IssuedToken access = jwtService.issueAccessToken(user, now);
         String refreshToken = jwtService.newRefreshToken();
         AuthSession session = new AuthSession(
-                UUID.randomUUID(),
+                sessionId,
                 user.getId(),
                 jwtService.hashRefreshToken(refreshToken),
                 now.plus(properties.jwt().refreshTtl()),

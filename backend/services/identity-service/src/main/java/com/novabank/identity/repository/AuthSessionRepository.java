@@ -18,8 +18,8 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, UUID> 
     Optional<AuthSession> findByRefreshTokenHash(String refreshTokenHash);
 
     /**
-     * Rotation is one conditional UPDATE, so of two refreshes of the same token exactly one gets
-     * the row: the other waits on the row lock, re-reads it as revoked and returns 0.
+     * Revokes one row that is still active: the cap's way out, and logout. A row that was revoked
+     * behind the caller's read keeps its reason, because this statement only touches a live row.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update AuthSession s set s.revokedAt = :now, s.revokedReason = :reason "
@@ -27,10 +27,33 @@ public interface AuthSessionRepository extends JpaRepository<AuthSession, UUID> 
     int revokeIfActive(@Param("id") UUID id, @Param("now") Instant now,
                        @Param("reason") RevokedReason reason);
 
-    /** Reuse: nothing the user still holds may survive. Already revoked rows keep their reason. */
+    /**
+     * Rotation is one conditional UPDATE, so of two refreshes of the same token exactly one gets
+     * the row: the other waits on the row lock, re-reads it as revoked and returns 0. It records the
+     * session the token was exchanged for in the same statement, so a later grace hit can see
+     * whether that successor still works.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AuthSession s set s.revokedAt = :now, s.revokedReason = :reason, "
+            + "s.successorId = :successorId where s.id = :id and s.revokedAt is null")
+    int rotateIfActive(@Param("id") UUID id, @Param("now") Instant now,
+                       @Param("reason") RevokedReason reason, @Param("successorId") UUID successorId);
+
+    /**
+     * One rotation buys one sibling: the claim is a conditional UPDATE, so of two replays inside
+     * one grace window exactly one is served and the other sees 0 and is reuse.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update AuthSession s set s.graceUsedAt = :now where s.id = :id and s.graceUsedAt is null")
+    int claimGrace(@Param("id") UUID id, @Param("now") Instant now);
+
+    /**
+     * Reuse: nothing the user still holds may survive. Already revoked rows keep their reason, and a
+     * row past its expiry is not held any more: it keeps its history too.
+     */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update AuthSession s set s.revokedAt = :now, s.revokedReason = :reason "
-            + "where s.userId = :userId and s.revokedAt is null")
+            + "where s.userId = :userId and s.revokedAt is null and s.expiresAt > :now")
     int revokeAllActiveForUser(@Param("userId") UUID userId, @Param("now") Instant now,
                                @Param("reason") RevokedReason reason);
 

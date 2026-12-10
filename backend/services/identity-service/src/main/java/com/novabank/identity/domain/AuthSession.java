@@ -33,6 +33,14 @@ public class AuthSession {
     @Column(name = "revoked_reason", length = 20)
     private RevokedReason revokedReason;
 
+    /** The session this one was rotated into; null for a session that was never rotated. */
+    @Column(name = "successor_id")
+    private UUID successorId;
+
+    /** When the one grace sibling this rotation allows was handed out; null until it is. */
+    @Column(name = "grace_used_at")
+    private Instant graceUsedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -65,6 +73,14 @@ public class AuthSession {
 
     public RevokedReason getRevokedReason() {
         return revokedReason;
+    }
+
+    public UUID getSuccessorId() {
+        return successorId;
+    }
+
+    public Instant getGraceUsedAt() {
+        return graceUsedAt;
     }
 
     public void revoke(Instant when, RevokedReason reason) {
